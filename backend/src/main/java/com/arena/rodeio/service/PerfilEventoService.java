@@ -1,6 +1,7 @@
 package com.arena.rodeio.service;
 
 import java.math.RoundingMode;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
@@ -12,10 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.arena.rodeio.dto.AdicionarEquipeRequest;
+import com.arena.rodeio.dto.EquipeResumoResponse;
 import com.arena.rodeio.dto.PerfilEventoRequest;
 import com.arena.rodeio.dto.PerfilEventoResponse;
 import com.arena.rodeio.model.PerfilEvento;
 import com.arena.rodeio.model.PerfilFuncionario;
+import com.arena.rodeio.model.StatusAprovacao;
 import com.arena.rodeio.repository.EventoRepository;
 import com.arena.rodeio.repository.PerfilEventoRepository;
 import com.arena.rodeio.repository.PerfilFuncionarioRepository;
@@ -78,6 +81,48 @@ public class PerfilEventoService {
         return perfis.stream()
             .map(perfil -> PerfilEventoResponse.from(perfil, identidadePorId.get(perfil.getFuncionarioId())))
             .toList();
+    }
+
+    /**
+     * Visão agregada através de TODOS os eventos — usada pelas telas ainda
+     * globais nesta fatia (Abrir Caixa, Centro de Operações, Histórico de
+     * Turnos, Scorecard), que precisam de "aprovado em algum evento" e uma
+     * área representativa sem ter nenhum seletor de evento próprio ainda.
+     */
+    @Transactional(readOnly = true)
+    public List<EquipeResumoResponse> listarResumoGlobal() {
+        var perfisPorFuncionario = repository.findAll().stream()
+            .collect(Collectors.groupingBy(PerfilEvento::getFuncionarioId));
+
+        return perfilFuncionarioRepository.findAll().stream()
+            .map(identidade -> {
+                var perfis = perfisPorFuncionario.getOrDefault(identidade.getId(), List.of());
+                var areaRepresentativa = perfis.stream()
+                    .max(Comparator.comparing(PerfilEvento::getAtualizadoEm))
+                    .map(PerfilEvento::getAreaTrabalho)
+                    .orElse(null);
+
+                return new EquipeResumoResponse(
+                    identidade.getId(),
+                    identidade.getNomeCompleto(),
+                    identidade.getEmail(),
+                    identidade.getFotoUrl(),
+                    identidade.getPerfilAcesso(),
+                    identidade.isAtivo(),
+                    areaRepresentativa,
+                    agregarStatusAprovacao(perfis));
+            })
+            .toList();
+    }
+
+    private StatusAprovacao agregarStatusAprovacao(List<PerfilEvento> perfis) {
+        if (perfis.stream().anyMatch(p -> p.getStatusAprovacao() == StatusAprovacao.APROVADO)) {
+            return StatusAprovacao.APROVADO;
+        }
+        if (perfis.stream().anyMatch(p -> p.getStatusAprovacao() == StatusAprovacao.PENDENTE)) {
+            return StatusAprovacao.PENDENTE;
+        }
+        return perfis.isEmpty() ? StatusAprovacao.PENDENTE : StatusAprovacao.REJEITADO;
     }
 
     @Transactional
