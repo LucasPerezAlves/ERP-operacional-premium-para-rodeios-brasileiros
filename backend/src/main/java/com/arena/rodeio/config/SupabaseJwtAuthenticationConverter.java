@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 
 import com.arena.rodeio.model.StatusAprovacao;
+import com.arena.rodeio.repository.PerfilEventoRepository;
 import com.arena.rodeio.repository.PerfilFuncionarioRepository;
 
 /**
@@ -29,6 +30,13 @@ import com.arena.rodeio.repository.PerfilFuncionarioRepository;
  * hasAnyRole nega o acesso — só "authenticated()" continuaria passando,
  * por isso os endpoints usam hasAnyRole em vez de depender só disso.
  *
+ * Contextos Hierárquicos, fatia 1: a aprovação saiu de PerfilFuncionario
+ * e virou por evento (PerfilEvento). Sem nenhuma tela de seleção de
+ * evento ainda, "aprovado em pelo menos um evento" é o equivalente mais
+ * próximo do antigo gate global — mesma agregação usada no gate do
+ * front-end (lib/auth.tsx). perfil_acesso (a ROLE em si) continua
+ * inteiramente global, sem nenhuma mudança de desenho de RBAC.
+ *
  * Nota de produção: esta consulta roda em toda requisição autenticada. Se
  * o volume justificar, cachear o perfil por alguns segundos (ex.: Spring
  * Cache com TTL curto) reduz a carga no banco sem comprometer a segurança.
@@ -39,9 +47,12 @@ public class SupabaseJwtAuthenticationConverter implements Converter<Jwt, Abstra
     private static final Logger log = LoggerFactory.getLogger(SupabaseJwtAuthenticationConverter.class);
 
     private final PerfilFuncionarioRepository perfilFuncionarioRepository;
+    private final PerfilEventoRepository perfilEventoRepository;
 
-    public SupabaseJwtAuthenticationConverter(PerfilFuncionarioRepository perfilFuncionarioRepository) {
+    public SupabaseJwtAuthenticationConverter(PerfilFuncionarioRepository perfilFuncionarioRepository,
+                                              PerfilEventoRepository perfilEventoRepository) {
         this.perfilFuncionarioRepository = perfilFuncionarioRepository;
+        this.perfilEventoRepository = perfilEventoRepository;
     }
 
     @Override
@@ -58,12 +69,18 @@ public class SupabaseJwtAuthenticationConverter implements Converter<Jwt, Abstra
             return List.of();
         }
 
+        var aprovadoEmAlgumEvento =
+            perfilEventoRepository.existsByFuncionarioIdAndStatusAprovacao(userId, StatusAprovacao.APROVADO);
+        if (!aprovadoEmAlgumEvento) {
+            log.debug("Sem role para o usuário {}: não aprovado em nenhum evento.", userId);
+            return List.of();
+        }
+
         return perfilFuncionarioRepository.findById(userId)
-            .filter(perfil -> perfil.getStatusAprovacao() == StatusAprovacao.APROVADO)
             .<Collection<GrantedAuthority>>map(perfil -> List.of(
                 new SimpleGrantedAuthority("ROLE_" + perfil.getPerfilAcesso().name())))
             .orElseGet(() -> {
-                log.debug("Sem role para o usuário {}: perfil ausente ou não aprovado.", userId);
+                log.debug("Sem role para o usuário {}: identidade ausente.", userId);
                 return List.of();
             });
     }
