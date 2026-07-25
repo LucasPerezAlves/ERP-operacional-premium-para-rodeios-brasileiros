@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  atualizarFuncionario,
+  atualizarPerfilEvento,
   fecharCaixa,
   listarCaixasAbertos,
-  listarFuncionarios,
+  listarEquipeDoEvento,
   registrarSangria,
   ApiError,
   type CaixaApi,
@@ -14,14 +14,12 @@ import { getSupabase } from "../lib/supabase";
 import { tocarErro, tocarSucesso } from "../lib/sons";
 import type { NivelAlertaNumerario } from "../lib/numerario";
 
-// ---------------------------------------------------------------------------
-// Tipos (arquitetura de código pedida): estado 100% tipado.
-// ---------------------------------------------------------------------------
-
 export type StatusCaixaOperador = "ABERTO" | "FECHADO";
 
 export interface Operador {
+  /** Id do PerfilEvento (não do funcionário) — é o que as ações de equipe usam. */
   id: string;
+  funcionarioId: string;
   nome: string;
   cargo: string;
   fotoUrl: string | null;
@@ -47,10 +45,6 @@ export interface DadosLimites {
   limiteCriticoCentavos: number;
 }
 
-/**
- * Funções de filtro puras (sem estado, sem efeitos) — testáveis isoladamente
- * e sem risco de recomputar a lista inteira à toa a cada render.
- */
 export function filtrarPorBusca(operadores: Operador[], busca: string): Operador[] {
   const termo = busca.trim().toLowerCase();
   if (!termo) return operadores;
@@ -62,7 +56,7 @@ export function filtrarPorArea(operadores: Operador[], area: string | null): Ope
   return operadores.filter((operador) => operador.areaTrabalho === area);
 }
 
-/** Aceita qualquer lista com areaTrabalho (reaproveitado pelo Scorecard). */
+/** Aceita qualquer lista com areaTrabalho (reaproveitado pelo Histórico de Turnos). */
 export function extrairAreasDisponiveis(operadores: Array<{ areaTrabalho: string | null }>): string[] {
   const areas = new Set<string>();
   for (const operador of operadores) {
@@ -71,11 +65,12 @@ export function extrairAreasDisponiveis(operadores: Array<{ areaTrabalho: string
   return Array.from(areas).sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 
-// ---------------------------------------------------------------------------
-// Hook: carrega funcionários + caixas abertos e expõe busca/filtro/fechamento.
-// ---------------------------------------------------------------------------
-
-export function useGerenciamentoEquipe() {
+/**
+ * Carrega a equipe (PerfilEvento) do evento selecionado + caixas abertos e
+ * expõe busca/filtro/fechamento/sangria/edição de limites. `eventoId` null
+ * (nenhum evento escolhido ainda) mantém a lista vazia sem chamar a API.
+ */
+export function useGerenciamentoEquipe(eventoId: string | null) {
   const [operadores, setOperadores] = useState<Operador[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -86,11 +81,17 @@ export function useGerenciamentoEquipe() {
   const [salvandoLimitesId, setSalvandoLimitesId] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
+    if (!eventoId) {
+      setOperadores([]);
+      setCarregando(false);
+      return;
+    }
+
     setCarregando(true);
     setErro(null);
     try {
-      const [funcionarios, caixasAbertos] = await Promise.all([
-        listarFuncionarios(),
+      const [equipe, caixasAbertos] = await Promise.all([
+        listarEquipeDoEvento(eventoId),
         listarCaixasAbertos(),
       ]);
 
@@ -99,22 +100,23 @@ export function useGerenciamentoEquipe() {
       );
 
       setOperadores(
-        funcionarios
-          .filter((f) => f.perfilAcesso === "OPERADOR" && f.statusAprovacao === "APROVADO" && f.ativo)
-          .map((f): Operador => {
-            const caixa = caixaPorOperador.get(f.id);
+        equipe
+          .filter((p) => p.perfilAcesso === "OPERADOR" && p.statusAprovacao === "APROVADO" && p.ativo)
+          .map((p): Operador => {
+            const caixa = caixaPorOperador.get(p.funcionarioId);
             return {
-              id: f.id,
-              nome: f.nomeCompleto || f.email,
-              cargo: f.cargo,
-              fotoUrl: f.fotoUrl,
-              areaTrabalho: f.areaTrabalho,
+              id: p.id,
+              funcionarioId: p.funcionarioId,
+              nome: p.nomeCompleto || p.email,
+              cargo: p.cargo,
+              fotoUrl: p.fotoUrl,
+              areaTrabalho: p.areaTrabalho,
               statusCaixa: caixa ? "ABERTO" : "FECHADO",
               saldoAtualCentavos: caixa ? reaisParaCentavos(caixa.saldoEmEspecie) : 0,
               caixaId: caixa?.id ?? null,
               nivelAlerta: caixa?.nivelAlerta ?? "NORMAL",
-              limiteAtencaoCentavos: reaisParaCentavos(f.limiteAtencao),
-              limiteCriticoCentavos: reaisParaCentavos(f.limiteCritico),
+              limiteAtencaoCentavos: reaisParaCentavos(p.limiteAtencao),
+              limiteCriticoCentavos: reaisParaCentavos(p.limiteCritico),
             };
           }),
       );
@@ -123,7 +125,7 @@ export function useGerenciamentoEquipe() {
     } finally {
       setCarregando(false);
     }
-  }, []);
+  }, [eventoId]);
 
   useEffect(() => {
     carregar();
@@ -176,11 +178,11 @@ export function useGerenciamentoEquipe() {
    * saldoEmEspecie e divergencia, exibidos no Comprovante de Fechamento.
    */
   const handleFecharCaixa = useCallback(
-    async (operadorId: string, dados: DadosFechamento): Promise<CaixaApi | null> => {
-      const operador = operadores.find((o) => o.id === operadorId);
+    async (perfilEventoId: string, dados: DadosFechamento): Promise<CaixaApi | null> => {
+      const operador = operadores.find((o) => o.id === perfilEventoId);
       if (!operador?.caixaId) return null;
 
-      setFechandoId(operadorId);
+      setFechandoId(perfilEventoId);
       setErro(null);
       try {
         const fechado = await fecharCaixa(
@@ -208,11 +210,11 @@ export function useGerenciamentoEquipe() {
    * (MaloteSangria "registrada") exibido pela tela.
    */
   const handleRegistrarSangria = useCallback(
-    async (operadorId: string, valorCentavos: number): Promise<SangriaApi | null> => {
-      const operador = operadores.find((o) => o.id === operadorId);
+    async (perfilEventoId: string, valorCentavos: number): Promise<SangriaApi | null> => {
+      const operador = operadores.find((o) => o.id === perfilEventoId);
       if (!operador?.caixaId) return null;
 
-      setRegistrandoSangriaId(operadorId);
+      setRegistrandoSangriaId(perfilEventoId);
       setErro(null);
       try {
         const sangria = await registrarSangria(operador.caixaId, valorCentavos);
@@ -232,19 +234,19 @@ export function useGerenciamentoEquipe() {
 
   /**
    * Editar Limites (regra de negócio nº 2, revisada): admin ajusta os
-   * limiares de numerário por operador. O PUT substitui o registro inteiro,
-   * então nome/cargo/área viajam junto sem mudar — só os limites mudam.
+   * limiares de numerário por operador NESTE evento. O PUT substitui o
+   * registro inteiro, então cargo/área viajam junto sem mudar — só os
+   * limites mudam.
    */
   const handleAtualizarLimites = useCallback(
-    async (operadorId: string, dados: DadosLimites): Promise<boolean> => {
-      const operador = operadores.find((o) => o.id === operadorId);
-      if (!operador) return false;
+    async (perfilEventoId: string, dados: DadosLimites): Promise<boolean> => {
+      const operador = operadores.find((o) => o.id === perfilEventoId);
+      if (!operador || !eventoId) return false;
 
-      setSalvandoLimitesId(operadorId);
+      setSalvandoLimitesId(perfilEventoId);
       setErro(null);
       try {
-        await atualizarFuncionario(operadorId, {
-          nomeCompleto: operador.nome,
+        await atualizarPerfilEvento(eventoId, perfilEventoId, {
           cargo: operador.cargo,
           areaTrabalho: operador.areaTrabalho,
           limiteAtencaoCentavos: dados.limiteAtencaoCentavos,
@@ -261,7 +263,7 @@ export function useGerenciamentoEquipe() {
         setSalvandoLimitesId(null);
       }
     },
-    [operadores, carregar],
+    [operadores, eventoId, carregar],
   );
 
   return {
@@ -282,5 +284,6 @@ export function useGerenciamentoEquipe() {
     handleRegistrarSangria,
     salvandoLimitesId,
     handleAtualizarLimites,
+    recarregar: carregar,
   };
 }
