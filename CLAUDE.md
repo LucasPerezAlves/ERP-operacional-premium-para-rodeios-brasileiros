@@ -113,19 +113,25 @@ misturadas numa tabela só:
 - **Identidade global** (Nível 1, ligada a `auth.users` — nunca muda por
   evento): `sub` do JWT, nome completo, e-mail, foto. Existe uma vez por
   pessoa, para sempre.
-- **Perfil operacional por evento** (Nível 2/3, tabela nova a desenhar —
-  ex.: `perfis_evento`): área de trabalho, cargo, `perfil_acesso`
-  (`MASTER_ADMIN`/`OPERADOR`), `status_aprovacao`, `limiteAtencao`/
-  `limiteCritico`. Uma pessoa pode ter `perfil_acesso` diferente em cada
-  evento (ex.: `OPERADOR` no Rodeio de Lages, `MASTER_ADMIN` no de
-  Joinville) — RBAC deixa de ser resolvido só pelo `sub`, passa a exigir
-  também o `eventoId` do contexto atual. Isso muda a regra inegociável
-  nº 6 abaixo.
+- **Perfil operacional por evento** (Nível 2/3, tabela `perfis_evento` —
+  ✅ implementada na fatia 1): área de trabalho, cargo, `status_aprovacao`,
+  `limiteAtencao`/`limiteCritico`.
 
 A aprovação da gerência (regra inegociável nº 5) também vira por evento:
 uma pessoa aprovada no Rodeio de Lages não está automaticamente aprovada
 no de Joinville — faz sentido para o negócio real (cidades/equipes
 diferentes por evento), não só arquitetura por arquitetura.
+
+> **Decisão confirmada na fatia 1 (revisa o parágrafo acima):**
+> `perfil_acesso` (`MASTER_ADMIN`/`OPERADOR`) **não** foi para
+> `perfis_evento` — continua global em `perfis_funcionarios`, sem variar
+> por evento. Redesenhar RBAC pra depender do `eventoId` do contexto
+> atual foi avaliado e adiado deliberadamente (escopo grande demais pra
+> esta fatia); a regra inegociável nº 6 abaixo **não muda** por causa
+> disso. O que passou a ser por evento é só o *gate* de aprovação: o
+> `SupabaseJwtAuthenticationConverter` agora exige "aprovado em pelo
+> menos um evento" (via `perfis_evento`) antes de conceder qualquer role,
+> mas a role em si (`perfil_acesso`) continua uma única por pessoa.
 
 **Continuam fora do escopo do evento, em Nível 1 (Empresa):** o Catálogo
 Operacional (reutilizável entre eventos por design — ver seção própria) e
@@ -420,12 +426,18 @@ regras 2–6 abaixo.
 O sistema **nunca bloqueia venda** — faturamento não pode parar num rodeio
 lotado. Em vez de um limite binário, cada operador tem dois limiares
 configuráveis de dinheiro em espécie (`limiteAtencao` e `limiteCritico`,
-`BigDecimal`, campos de `perfis_funcionarios`) que alimentam o
+`BigDecimal`, campos de `perfis_evento` — por evento desde a fatia 1 dos
+Contextos Hierárquicos, ver seção própria) que alimentam o
 `NivelAlertaNumerario` (`NORMAL` / `ATENCAO` / `CRITICO`), recalculado a
 cada venda e exposto em toda resposta de caixa/venda. O papel do sistema é
 monitorar e alertar a gerência — nunca decidir ou impedir; quem decide
 recolher o dinheiro e registrar a **Sangria** é sempre a gerência (regra
 inegociável nº 7).
+
+> **Nota de transição:** `CaixaService` ainda não lê os limiares de
+> `perfis_evento` — usa limiares fixos temporários (idênticos aos
+> defaults antigos) até a fatia 2 dar `evento_id` a `Caixa` e permitir
+> resolver qual `PerfilEvento` vale para um caixa aberto.
 
 **3. Conciliação Automática: Dinheiro vs. Estoque**
 Módulo de "Carga de Pista/Bar": o garçom recebe um volume X de bebida. No
@@ -606,27 +618,26 @@ Variáveis de ambiente: ver `backend/src/main/resources/application.yml` e
 
 Além de nome, e-mail e senha, o cadastro do Peão (`AuthPage`, formulário de
 Cadastro) exige:
-- **Área de Trabalho** (select — ex.: Bar de Fora, Bar Interno, Portaria,
-  Estacionamento, Bilheteria) — coluna `area_trabalho` em
-  `perfis_funcionarios`. Necessária para o Admin identificar o posto do
-  operador na lista de "Abrir Caixa" e nos alertas de sangria/SOS.
 - **Foto** (captura por câmera ou upload) — coluna `foto_url`. Usada pelo
   Admin para identificação visual imediata (a lista de operadores mostra a
   foto ao lado do nome). Upload vai para o bucket `fotos-funcionarios` do
   Supabase Storage; a trigger de criação do perfil copia a URL junto com os
   demais metadados do cadastro.
 
-> **Nota de transição:** hoje `area_trabalho`, `cargo`, `perfil_acesso`,
-> `status_aprovacao` e os limites de numerário ainda vivem todos em
-> `perfis_funcionarios` (implementação atual, ainda não retrofitada). Pela
-> "Arquitetura de Contextos Hierárquicos", esses campos migram para um
-> perfil operacional por evento — só `nome_completo`/`email`/`foto_url`
-> permanecem na identidade global. Ver módulo 6 do roadmap, fatia 1.
+> **Fatia 1 dos Contextos Hierárquicos concluída:** `area_trabalho`,
+> `cargo`, `status_aprovacao` e os limites de numerário migraram de
+> `perfis_funcionarios` para a nova tabela `perfis_evento` (por evento) —
+> só `nome_completo`/`email`/`foto_url`/`perfil_acesso` (RBAC, continua
+> global) permanecem na identidade. O cadastro público não pede mais
+> Área de Trabalho: quem define cargo/área/limites agora é o Admin, ao
+> adicionar a identidade já cadastrada à equipe de um evento específico
+> (`Gerenciamento de Equipe` → "Adicionar à Equipe"). Ver "Entidade
+> Central: Evento" acima e o módulo 6 do roadmap, fatia 1.
 
 ## Roadmap de Módulos
 
 1. **Autenticação e Gestão de Funcionários** ✅ concluído (inclui Aprovação de
-   Gerência, RBAC validado ponta a ponta, Área de Trabalho e Foto no cadastro)
+   Gerência, RBAC validado ponta a ponta, Foto no cadastro)
 2. **Caixas, Vendas e Sangrias** ← em desenvolvimento
    - Back-end pronto: entidades `Caixa`/`Venda`/`Sangria`, saldo em espécie
      sempre derivado (nunca armazenado), alerta `ALERTA_SANGRIA_ATINGIDO` na
@@ -676,11 +687,18 @@ Cadastro) exige:
    perfil operacional por evento (ver "Entidade Central: Evento" e regras
    inegociáveis nº 5/6). Decompõe em fatias, nesta ordem (cada uma só
    avança depois da anterior estar testada):
-   1. Tabela de perfil operacional por evento (`perfis_evento` ou
-      equivalente) — área de trabalho, cargo, `perfil_acesso`,
+   1. ✅ **concluída** — tabela `perfis_evento`: área de trabalho, cargo,
       `status_aprovacao`, limites de numerário, tudo por evento; a
-      identidade global em `perfis_funcionarios`/`auth.users` encolhe pro
-      mínimo (nome, e-mail, foto).
+      identidade global em `perfis_funcionarios` encolheu pro mínimo
+      (nome, e-mail, foto, `perfil_acesso`). Decisão confirmada nesta
+      entrega: `perfil_acesso` (a role de RBAC em si) **continua
+      global** — não virou por evento, pra não exigir redesenho do
+      `SupabaseJwtAuthenticationConverter`/`@PreAuthorize` agora. O que
+      passou a exigir aprovação por evento foi só o *gate* de acesso
+      ("aprovado em pelo menos um evento", já que ainda não há seletor
+      de evento nenhum na UI — isso é a fatia 4). Cadastro público não
+      pede mais Área de Trabalho; quem define cargo/área/limites agora é
+      o Admin, em Gerenciamento de Equipe → "Adicionar à Equipe".
    2. `Caixa` ganha `evento_id`. Retrofit de schema — decisão pendente
       sobre backfill de caixas históricos sem evento associado.
    3. Backend: todo endpoint operacional (`/api/caixas/*`, `/api/sos/*`,
