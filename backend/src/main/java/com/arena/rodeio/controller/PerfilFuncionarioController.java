@@ -21,8 +21,10 @@ import com.arena.rodeio.service.PerfilFuncionarioService;
 import jakarta.validation.Valid;
 
 /**
- * Gestão de funcionários (rotas autenticadas). Não há POST de criação:
- * o perfil nasce automaticamente via trigger no cadastro do Supabase Auth.
+ * Gestão da identidade global (rotas autenticadas). Não há POST de
+ * criação: o perfil nasce automaticamente via trigger no cadastro do
+ * Supabase Auth. Cargo/área/limites/aprovação por evento vivem em
+ * PerfilEventoController (Contextos Hierárquicos, fatia 1).
  */
 @RestController
 @RequestMapping("/api/funcionarios")
@@ -34,12 +36,6 @@ public class PerfilFuncionarioController {
         this.service = service;
     }
 
-    /**
-     * Lista todos os funcionários — inclui cargo, limite de sangria, área de
-     * trabalho e foto. Correção de segurança: antes não tinha @PreAuthorize
-     * (só a checagem genérica authenticated()); esses dados são sensíveis
-     * o bastante (regra inegociável nº 6) para ficar restrito à gerência.
-     */
     @GetMapping
     @PreAuthorize("hasRole('MASTER_ADMIN')")
     public List<PerfilFuncionarioResponse> listar() {
@@ -58,7 +54,6 @@ public class PerfilFuncionarioController {
         return service.buscarPorId(id);
     }
 
-    /** Inclui cargo, área e os limiares de numerário (regra de negócio nº 2) — exclusivo da gerência. */
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('MASTER_ADMIN')")
     public PerfilFuncionarioResponse atualizar(
