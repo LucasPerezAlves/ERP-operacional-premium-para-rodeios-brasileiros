@@ -1256,6 +1256,26 @@ git commit -m "refactor(back): encolhe PerfilFuncionario para identidade global"
 
 ---
 
+## Addendum to Task 5 (found during execution, not in the original plan)
+
+Compiling after the shrink surfaced a real gap: `SupabaseJwtAuthenticationConverter`
+(`backend/src/main/java/com/arena/rodeio/config/SupabaseJwtAuthenticationConverter.java`)
+also called `perfil.getStatusAprovacao()` to decide whether to grant any
+`ROLE_*` authority at all — this is the actual backend RBAC enforcement
+(regra inegociável nº 6), not just a UX gate. Fixed by:
+- `PerfilEventoRepository` gains `existsByFuncionarioIdAndStatusAprovacao(UUID, StatusAprovacao)`.
+- The converter now grants a role only if
+  `perfilEventoRepository.existsByFuncionarioIdAndStatusAprovacao(userId, StatusAprovacao.APROVADO)`
+  is true (same "approved in at least one event" aggregation as the
+  frontend's `lib/auth.tsx` gate from Task 9), then resolves the role
+  itself from `PerfilFuncionario.getPerfilAcesso()` unchanged.
+
+`perfil_acesso` (the role value) stays entirely global — only the
+approval gate that unlocks it moved. Committed together with Task 5
+(commit `bd0c650`).
+
+---
+
 ## Task 6: Renomear o token de aprovação para `perfilEventoId`
 
 **Files:**
