@@ -78,17 +78,14 @@ export interface SosAlertaApi {
   atendidoEm: string | null;
 }
 
+export type CargoFuncionario = "ADMIN" | "SUPERVISOR" | "CAIXA" | "GARCOM" | "PORTARIA";
+
 export interface FuncionarioApi {
   id: string;
   nomeCompleto: string;
   email: string;
-  cargo: string;
-  statusAprovacao: "PENDENTE" | "APROVADO" | "REJEITADO";
   perfilAcesso: "MASTER_ADMIN" | "OPERADOR";
-  areaTrabalho: string | null;
   fotoUrl: string | null;
-  limiteAtencao: number;
-  limiteCritico: number;
   ativo: boolean;
 }
 
@@ -268,28 +265,92 @@ export function listarFuncionarios(): Promise<FuncionarioApi[]> {
   return request<FuncionarioApi[]>("/api/funcionarios", "GET") as Promise<FuncionarioApi[]>;
 }
 
-/**
- * Exclusivo do Admin: atualização completa do perfil (o PUT substitui o
- * registro inteiro — nome/cargo/área precisam viajar junto mesmo quando só
- * os limiares de numerário mudam, regra de negócio nº 2).
- */
-export function atualizarFuncionario(
-  id: string,
+// ---------------------------------------------------------------------------
+// Equipe por evento (Contextos Hierárquicos, fatia 1) — cargo, área,
+// aprovação e limites de numerário não são mais globais por funcionário.
+// ---------------------------------------------------------------------------
+
+export interface PerfilEventoApi {
+  id: string;
+  eventoId: string;
+  funcionarioId: string;
+  nomeCompleto: string;
+  email: string;
+  fotoUrl: string | null;
+  perfilAcesso: "MASTER_ADMIN" | "OPERADOR";
+  cargo: string;
+  areaTrabalho: string | null;
+  statusAprovacao: "PENDENTE" | "APROVADO" | "REJEITADO";
+  limiteAtencao: number;
+  limiteCritico: number;
+  ativo: boolean;
+}
+
+/** Exclusivo do Admin — equipe (perfis de evento) do evento selecionado. */
+export function listarEquipeDoEvento(eventoId: string): Promise<PerfilEventoApi[]> {
+  return request<PerfilEventoApi[]>(`/api/eventos/${eventoId}/equipe`, "GET") as Promise<
+    PerfilEventoApi[]
+  >;
+}
+
+/** Exclusivo do Admin — busca uma identidade já cadastrada por e-mail e a adiciona ao evento. */
+export function adicionarAEquipe(
+  eventoId: string,
   dados: {
-    nomeCompleto: string;
+    email: string;
     cargo: string;
     areaTrabalho: string | null;
     limiteAtencaoCentavos: number;
     limiteCriticoCentavos: number;
   },
-): Promise<FuncionarioApi> {
-  return request<FuncionarioApi>(`/api/funcionarios/${id}`, "PUT", {
-    nomeCompleto: dados.nomeCompleto,
+): Promise<PerfilEventoApi> {
+  return request<PerfilEventoApi>(`/api/eventos/${eventoId}/equipe`, "POST", {
+    email: dados.email,
     cargo: dados.cargo,
     areaTrabalho: dados.areaTrabalho,
     limiteAtencao: centavosParaReais(dados.limiteAtencaoCentavos),
     limiteCritico: centavosParaReais(dados.limiteCriticoCentavos),
-  }) as Promise<FuncionarioApi>;
+  }) as Promise<PerfilEventoApi>;
+}
+
+/** Exclusivo do Admin — PUT substitui o registro inteiro (cargo/área/limites). */
+export function atualizarPerfilEvento(
+  eventoId: string,
+  perfilEventoId: string,
+  dados: {
+    cargo: string;
+    areaTrabalho: string | null;
+    limiteAtencaoCentavos: number;
+    limiteCriticoCentavos: number;
+  },
+): Promise<PerfilEventoApi> {
+  return request<PerfilEventoApi>(`/api/eventos/${eventoId}/equipe/${perfilEventoId}`, "PUT", {
+    cargo: dados.cargo,
+    areaTrabalho: dados.areaTrabalho,
+    limiteAtencao: centavosParaReais(dados.limiteAtencaoCentavos),
+    limiteCritico: centavosParaReais(dados.limiteCriticoCentavos),
+  }) as Promise<PerfilEventoApi>;
+}
+
+export interface EquipeResumoApi {
+  funcionarioId: string;
+  nomeCompleto: string;
+  email: string;
+  fotoUrl: string | null;
+  perfilAcesso: "MASTER_ADMIN" | "OPERADOR";
+  ativo: boolean;
+  areaTrabalho: string | null;
+  statusAprovacao: "PENDENTE" | "APROVADO" | "REJEITADO";
+}
+
+/**
+ * Exclusivo do Admin — resumo agregado da equipe através de TODOS os
+ * eventos (aprovado em qualquer evento + área do PerfilEvento mais
+ * recente). Usado pelas telas ainda globais nesta fatia: Abrir Caixa,
+ * Centro de Operações, Histórico de Turnos, Scorecard.
+ */
+export function listarEquipeResumo(): Promise<EquipeResumoApi[]> {
+  return request<EquipeResumoApi[]>("/api/equipe", "GET") as Promise<EquipeResumoApi[]>;
 }
 
 /** Exclusivo do Admin — tela Gerenciamento de Equipe (status de todo mundo). */

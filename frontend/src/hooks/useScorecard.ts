@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { listarCaixasFechados, listarFuncionarios, ApiError } from "../lib/api";
+import { listarCaixasFechados, listarEquipeResumo, ApiError } from "../lib/api";
 import { reaisParaCentavos } from "../lib/moeda";
 
 export interface FechamentoOperador {
@@ -62,8 +62,8 @@ export function useScorecard() {
     setCarregando(true);
     setErro(null);
     try {
-      const [funcionarios, caixasFechados] = await Promise.all([
-        listarFuncionarios(),
+      const [equipe, caixasFechados] = await Promise.all([
+        listarEquipeResumo(),
         listarCaixasFechados(),
       ]);
 
@@ -83,12 +83,12 @@ export function useScorecard() {
       }
 
       setOperadores(
-        funcionarios
+        equipe
           .filter((f) => f.perfilAcesso === "OPERADOR")
           .map((f): OperadorScorecard => {
-            const fechamentos = fechamentosPorOperador.get(f.id) ?? [];
+            const fechamentos = fechamentosPorOperador.get(f.funcionarioId) ?? [];
             return {
-              id: f.id,
+              id: f.funcionarioId,
               nome: f.nomeCompleto || f.email,
               fotoUrl: f.fotoUrl,
               areaTrabalho: f.areaTrabalho,

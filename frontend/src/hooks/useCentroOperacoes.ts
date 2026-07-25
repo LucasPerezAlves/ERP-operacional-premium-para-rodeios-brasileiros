@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   listarCaixasAbertos,
   listarCaixasFechados,
-  listarFuncionarios,
+  listarEquipeResumo,
   listarSosAbertos,
   listarSangrias,
   ApiError,
@@ -60,15 +60,15 @@ export function useCentroOperacoes() {
     setCarregando(true);
     setErro(null);
     try {
-      const [caixasAbertos, caixasFechados, funcionarios, sosAbertos, sangrias] = await Promise.all([
+      const [caixasAbertos, caixasFechados, equipe, sosAbertos, sangrias] = await Promise.all([
         listarCaixasAbertos(),
         listarCaixasFechados(),
-        listarFuncionarios(),
+        listarEquipeResumo(),
         listarSosAbertos(),
         listarSangrias(),
       ]);
 
-      const funcionarioPorId = new Map(funcionarios.map((f) => [f.id, f]));
+      const funcionarioPorId = new Map(equipe.map((f) => [f.funcionarioId, f]));
       const nomeOperador = (id: string) => {
         const f = funcionarioPorId.get(id);
         return f?.nomeCompleto || f?.email || "Operador removido";
@@ -90,7 +90,7 @@ export function useCentroOperacoes() {
         0,
       );
 
-      const totalOperadoresAtivos = funcionarios.filter(
+      const totalOperadoresAtivos = equipe.filter(
         (f) => f.perfilAcesso === "OPERADOR" && f.statusAprovacao === "APROVADO" && f.ativo,
       ).length;
 
