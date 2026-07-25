@@ -17,7 +17,6 @@ import {
 import { rotaDoPerfil, useAuth, type PerfilAcesso } from "../lib/auth";
 import { enviarFotoCadastro } from "../lib/upload";
 import {
-  BadgeIcon,
   CameraIcon,
   EyeIcon,
   EyeOffIcon,
@@ -28,7 +27,6 @@ import {
 import Alerta from "../components/ui/Alerta";
 import Botao from "../components/ui/Botao";
 import { SucessoOperacional } from "../components/ui/interacoes";
-import { AREAS_TRABALHO } from "../constants/areasTrabalho";
 
 // ---------------------------------------------------------------------------
 // Tipos do estado de autenticação (lógica intacta)
@@ -48,7 +46,6 @@ interface FieldErrors {
   email?: string;
   password?: string;
   confirmPassword?: string;
-  areaTrabalho?: string;
   foto?: string;
 }
 
@@ -64,7 +61,6 @@ function validate(
   email: string,
   password: string,
   confirmPassword: string,
-  areaTrabalho: string,
   foto: File | null,
 ): FieldErrors {
   const errors: FieldErrors = {};
@@ -89,9 +85,6 @@ function validate(
       errors.confirmPassword = "Confirme a senha.";
     } else if (confirmPassword !== password) {
       errors.confirmPassword = "As senhas não conferem.";
-    }
-    if (!areaTrabalho) {
-      errors.areaTrabalho = "Selecione a área de trabalho.";
     }
     if (!foto) {
       errors.foto = "A foto é obrigatória para identificação pela gerência.";
@@ -341,58 +334,6 @@ function PasswordField({
   );
 }
 
-interface SelectFieldProps {
-  id: string;
-  label: string;
-  value: string;
-  options: readonly string[];
-  error?: string;
-  onChange: (value: string) => void;
-}
-
-/** Select de Área de Trabalho — mesma borda inferior dourada dos demais campos. */
-function SelectField({ id, label, value, options, error, onChange }: SelectFieldProps) {
-  const borderTone = error
-    ? "border-rust-500"
-    : "border-leather-700 focus-within:border-gold-500 has-[:valid]:border-gold-600/80";
-
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-xs text-steel-400">
-        {label}
-      </label>
-      <div
-        className={`flex items-center gap-3 border-b-2 pb-2 transition-colors duration-300 ease-label ${borderTone}`}
-      >
-        <span className="shrink-0 text-steel-500">
-          <BadgeIcon />
-        </span>
-        <select
-          id={id}
-          required
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          className="w-full appearance-none bg-transparent pb-1 pt-1 text-[15px] text-leather-200 outline-none [color-scheme:dark]"
-        >
-          <option value="" disabled className="bg-wood-900">
-            Selecione...
-          </option>
-          {options.map((area) => (
-            <option key={area} value={area} className="bg-wood-900">
-              {area}
-            </option>
-          ))}
-        </select>
-      </div>
-      {error && (
-        <p role="alert" className="mt-1.5 text-sm text-rust-300">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 interface FotoFieldProps {
   arquivo: File | null;
   error?: string;
@@ -546,7 +487,6 @@ export default function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [areaTrabalho, setAreaTrabalho] = useState("");
   const [foto, setFoto] = useState<File | null>(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -588,7 +528,6 @@ export default function AuthPage() {
     setStatus({ kind: "idle" });
     setErrors({});
     setConfirmPassword("");
-    setAreaTrabalho("");
     setFoto(null);
   }
 
@@ -605,7 +544,6 @@ export default function AuthPage() {
       email,
       password,
       confirmPassword,
-      areaTrabalho,
       foto,
     );
     if (Object.values(validationErrors).some(Boolean)) {
@@ -643,7 +581,6 @@ export default function AuthPage() {
           options: {
             data: {
               full_name: fullName.trim(),
-              area_trabalho: areaTrabalho,
               foto_url: fotoUrl,
             },
           },
@@ -660,7 +597,6 @@ export default function AuthPage() {
         setStatus({ kind: "registered" });
         setPassword("");
         setConfirmPassword("");
-        setAreaTrabalho("");
         setFoto(null);
         return;
       }
@@ -826,17 +762,6 @@ export default function AuthPage() {
                   onChange={(value) => {
                     setEmail(value);
                     clearFieldError("email");
-                  }}
-                />
-                <SelectField
-                  id="register-area"
-                  label="Área de trabalho"
-                  value={areaTrabalho}
-                  options={AREAS_TRABALHO}
-                  error={errors.areaTrabalho}
-                  onChange={(value) => {
-                    setAreaTrabalho(value);
-                    clearFieldError("areaTrabalho");
                   }}
                 />
                 <FotoField
