@@ -1798,6 +1798,28 @@ git commit -m "refactor(back): CaixaService usa limiares temporarios ate Caixa g
 
 ---
 
+## Addendum to Task 11 (found during execution, not in the original plan)
+
+Type-checking after shrinking `FuncionarioApi` surfaced a much larger blast
+radius than scoped: `useAdminAbrirCaixa.ts` (Abrir Caixa), `useCentroOperacoes.ts`
+(Centro de Operações/AdminLandingPage), `useHistoricoTurnos.ts`, and
+`useScorecard.ts` all read `statusAprovacao`/`areaTrabalho` straight off
+`FuncionarioApi`. Since these screens are still global (no per-event
+scoping until fatia 4+), the fix was a new aggregate endpoint rather
+than bolting an evento-selector onto four unrelated screens:
+- Backend: `EquipeResumoResponse` DTO, `PerfilEventoService.listarResumoGlobal()`
+  (aggregates every `PerfilEvento` per funcionário — APROVADO if approved
+  in any event, area from the most recently updated row), exposed via
+  new `EquipeResumoController` at `GET /api/equipe`.
+- Frontend: `listarEquipeResumo()` in `lib/api.ts`; all four hooks now
+  read from it instead of `listarFuncionarios()`, keying by `funcionarioId`
+  instead of the old `id`.
+
+Committed as `fe5edca` (backend) and `50c8acc` (frontend, alongside the
+originally-planned Task 11 work).
+
+---
+
 ## Task 9: `lib/auth.tsx` — status de aprovação agregado por `perfis_evento`
 
 **Files:**
