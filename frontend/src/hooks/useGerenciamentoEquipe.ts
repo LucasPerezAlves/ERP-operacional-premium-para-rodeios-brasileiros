@@ -24,6 +24,8 @@ export interface Operador {
   cargo: string;
   fotoUrl: string | null;
   areaTrabalho: string | null;
+  /** PENDENTE aparece no grid (sem isso, "Adicionar à Equipe" não dá nenhum feedback visual). */
+  statusAprovacao: "PENDENTE" | "APROVADO" | "REJEITADO";
   statusCaixa: StatusCaixaOperador;
   /** Só relevante quando statusCaixa === "ABERTO". */
   saldoAtualCentavos: number;
@@ -101,7 +103,15 @@ export function useGerenciamentoEquipe(eventoId: string | null) {
 
       setOperadores(
         equipe
-          .filter((p) => p.perfilAcesso === "OPERADOR" && p.statusAprovacao === "APROVADO" && p.ativo)
+          // PENDENTE também aparece (só sem ações de caixa, que exigem
+          // aprovação prévia) — senão "Adicionar à Equipe" não dá retorno
+          // visual nenhum de que a pessoa realmente entrou no sistema.
+          .filter(
+            (p) =>
+              p.perfilAcesso === "OPERADOR" &&
+              p.ativo &&
+              (p.statusAprovacao === "APROVADO" || p.statusAprovacao === "PENDENTE"),
+          )
           .map((p): Operador => {
             const caixa = caixaPorOperador.get(p.funcionarioId);
             return {
@@ -111,6 +121,7 @@ export function useGerenciamentoEquipe(eventoId: string | null) {
               cargo: p.cargo,
               fotoUrl: p.fotoUrl,
               areaTrabalho: p.areaTrabalho,
+              statusAprovacao: p.statusAprovacao,
               statusCaixa: caixa ? "ABERTO" : "FECHADO",
               saldoAtualCentavos: caixa ? reaisParaCentavos(caixa.saldoEmEspecie) : 0,
               caixaId: caixa?.id ?? null,

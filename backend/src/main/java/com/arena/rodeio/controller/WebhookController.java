@@ -72,8 +72,17 @@ public class WebhookController {
             return ResponseEntity.ok().build();
         }
 
-        var perfilEventoId = UUID.fromString(String.valueOf(payload.registro().get("id")));
-        var funcionarioId = UUID.fromString(String.valueOf(payload.registro().get("funcionario_id")));
+        UUID perfilEventoId;
+        UUID funcionarioId;
+        try {
+            perfilEventoId = UUID.fromString(String.valueOf(payload.registro().get("id")));
+            funcionarioId = UUID.fromString(String.valueOf(payload.registro().get("funcionario_id")));
+        } catch (IllegalArgumentException excecao) {
+            // Payload sem os campos esperados: responde 200 para o Supabase
+            // não reenviar indefinidamente (nunca fica preso em retry).
+            log.warn("Webhook: payload de perfis_evento sem id/funcionario_id válidos.");
+            return ResponseEntity.ok().build();
+        }
 
         var funcionario = perfilFuncionarioRepository.findById(funcionarioId).orElse(null);
         if (funcionario == null) {

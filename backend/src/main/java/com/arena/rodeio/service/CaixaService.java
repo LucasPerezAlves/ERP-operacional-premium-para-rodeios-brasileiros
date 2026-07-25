@@ -192,7 +192,9 @@ public class CaixaService {
      * Regra de negócio nº 2 (revisada): escala o alerta de numerário contra
      * limiares fixos temporários (ver comentário da constante no topo da
      * classe) — nunca bloqueia venda, apenas informa a gerência para decidir
-     * a sangria (regra inegociável nº 7).
+     * a sangria (regra inegociável nº 7). operadorId mantido na assinatura
+     * (não usado agora) para a fatia 2 voltar a resolver o PerfilEvento
+     * certo assim que Caixa ganhar evento_id.
      */
     public NivelAlertaNumerario avaliarNivelAlerta(UUID operadorId, BigDecimal saldoEmEspecie) {
         return NivelAlertaNumerario.avaliar(saldoEmEspecie, LIMITE_ATENCAO_PADRAO, LIMITE_CRITICO_PADRAO);

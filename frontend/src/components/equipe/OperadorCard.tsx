@@ -24,6 +24,7 @@ export default function OperadorCard({
   onEditarLimites: (operador: Operador) => void;
 }) {
   const caixaAberto = operador.statusCaixa === "ABERTO";
+  const pendente = operador.statusAprovacao === "PENDENTE";
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-leather-600/40 bg-wood-900 p-5 shadow-arena">
@@ -45,9 +46,19 @@ export default function OperadorCard({
         </button>
       </div>
 
+      {pendente && (
+        <p className="w-fit rounded-full border border-gold-500/40 bg-arena-800 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-gold-300">
+          Aguardando aprovação
+        </p>
+      )}
+
       <SeloCaixa aberto={caixaAberto} saldoCentavos={operador.saldoAtualCentavos} />
 
-      {caixaAberto ? (
+      {pendente ? (
+        <Botao variante="couro" tamanho="md" className="w-full" disabled>
+          Aguardando aprovação da gerência
+        </Botao>
+      ) : caixaAberto ? (
         <div className="grid grid-cols-2 gap-3">
           <Botao
             variante="couro"
