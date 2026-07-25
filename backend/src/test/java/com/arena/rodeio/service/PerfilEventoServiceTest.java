@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -143,5 +144,92 @@ class PerfilEventoServiceTest {
         var resposta = service.aprovar(UUID.randomUUID());
 
         assertThat(resposta.statusAprovacao()).isEqualTo(StatusAprovacao.APROVADO);
+    }
+
+    @Test
+    void adicionarAEquipe_reativaPerfilRemovidoAntesEVoltaAPendente() {
+        var eventoId = UUID.randomUUID();
+        var funcionarioId = UUID.randomUUID();
+        var perfilRemovido = new PerfilEvento(eventoId, funcionarioId, CargoFuncionario.GARCOM,
+            "Portaria", new BigDecimal("1000.00"), new BigDecimal("2000.00"));
+        perfilRemovido.aprovar();
+        perfilRemovido.desativar();
+
+        when(eventoRepository.existsById(eventoId)).thenReturn(true);
+        when(perfilFuncionarioRepository.findByEmailIgnoreCase("peao@arena.com"))
+            .thenReturn(Optional.of(identidade(funcionarioId)));
+        when(repository.findByEventoIdAndFuncionarioId(eventoId, funcionarioId))
+            .thenReturn(Optional.of(perfilRemovido));
+
+        var resposta = service.adicionarAEquipe(eventoId, requestValido());
+
+        assertThat(resposta.ativo()).isTrue();
+        assertThat(resposta.statusAprovacao()).isEqualTo(StatusAprovacao.PENDENTE);
+        assertThat(resposta.cargo()).isEqualTo(CargoFuncionario.CAIXA);
+        assertThat(resposta.areaTrabalho()).isEqualTo("Bar de Fora");
+    }
+
+    @Test
+    void listarResumoGlobal_ignoraPerfilInativoNaAgregacao() {
+        var funcionarioId = UUID.randomUUID();
+        var perfilInativoAprovado = new PerfilEvento(UUID.randomUUID(), funcionarioId,
+            CargoFuncionario.CAIXA, "Bar de Fora", new BigDecimal("5000.00"), new BigDecimal("10000.00"));
+        perfilInativoAprovado.aprovar();
+        perfilInativoAprovado.desativar();
+
+        when(repository.findAll()).thenReturn(List.of(perfilInativoAprovado));
+        when(perfilFuncionarioRepository.findAll()).thenReturn(List.of(identidade(funcionarioId)));
+
+        var resultado = service.listarResumoGlobal();
+
+        assertThat(resultado).hasSize(1);
+        // Removido daquele evento (ativo=false) não pode continuar contando
+        // como aprovado, mesmo com status_aprovacao=APROVADO gravado.
+        assertThat(resultado.get(0).statusAprovacao()).isEqualTo(StatusAprovacao.PENDENTE);
+    }
+
+    @Test
+    void listarResumoGlobal_agregaAprovadoQuandoAprovadoEmAlgumEventoAtivo() {
+        var funcionarioId = UUID.randomUUID();
+        var pendenteEmOutroEvento = new PerfilEvento(UUID.randomUUID(), funcionarioId,
+            CargoFuncionario.CAIXA, "Portaria", new BigDecimal("5000.00"), new BigDecimal("10000.00"));
+        var aprovadoNesteEvento = new PerfilEvento(UUID.randomUUID(), funcionarioId,
+            CargoFuncionario.CAIXA, "Bar de Fora", new BigDecimal("5000.00"), new BigDecimal("10000.00"));
+        aprovadoNesteEvento.aprovar();
+
+        when(repository.findAll()).thenReturn(List.of(pendenteEmOutroEvento, aprovadoNesteEvento));
+        when(perfilFuncionarioRepository.findAll()).thenReturn(List.of(identidade(funcionarioId)));
+
+        var resultado = service.listarResumoGlobal();
+
+        assertThat(resultado).hasSize(1);
+        assertThat(resultado.get(0).statusAprovacao()).isEqualTo(StatusAprovacao.APROVADO);
+    }
+
+    @Test
+    void listarResumoGlobal_semNenhumPerfilEventoCaiEmPendente() {
+        var funcionarioId = UUID.randomUUID();
+        when(repository.findAll()).thenReturn(List.of());
+        when(perfilFuncionarioRepository.findAll()).thenReturn(List.of(identidade(funcionarioId)));
+
+        var resultado = service.listarResumoGlobal();
+
+        assertThat(resultado).hasSize(1);
+        assertThat(resultado.get(0).statusAprovacao()).isEqualTo(StatusAprovacao.PENDENTE);
+        assertThat(resultado.get(0).areaTrabalho()).isNull();
+    }
+
+    @Test
+    void atualizar_lanca404QuandoPerfilNaoPertenceAoEvento() {
+        var eventoErrado = UUID.randomUUID();
+        var perfilEventoId = UUID.randomUUID();
+        when(repository.findByIdAndEventoId(perfilEventoId, eventoErrado)).thenReturn(Optional.empty());
+
+        var request = new com.arena.rodeio.dto.PerfilEventoRequest(
+            CargoFuncionario.CAIXA, "Bar de Fora", new BigDecimal("5000.00"), new BigDecimal("10000.00"));
+
+        assertThatThrownBy(() -> service.atualizar(eventoErrado, perfilEventoId, request))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("não encontrado neste evento");
     }
 }

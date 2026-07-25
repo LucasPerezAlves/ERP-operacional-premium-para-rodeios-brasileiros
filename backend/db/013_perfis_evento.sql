@@ -19,10 +19,17 @@ create table if not exists public.perfis_evento (
   ativo boolean not null default true,
   criado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now(),
-  constraint ux_perfil_evento_funcionario unique (evento_id, funcionario_id)
+  constraint ux_perfil_evento_funcionario unique (evento_id, funcionario_id),
+  constraint chk_perfil_evento_limites check (limite_critico >= limite_atencao)
 );
 
 create index if not exists ix_perfis_evento_evento on public.perfis_evento (evento_id);
+-- A unique constraint acima indexa (evento_id, funcionario_id) com evento_id
+-- como coluna líder, então não serve uma busca só por funcionario_id — que é
+-- exatamente o que roda em toda requisição autenticada (RBAC, ver
+-- SupabaseJwtAuthenticationConverter) e em toda leitura do front-end (RLS
+-- abaixo). Sem este índice, ambas viram scan sequencial da tabela inteira.
+create index if not exists ix_perfis_evento_funcionario on public.perfis_evento (funcionario_id);
 
 alter table public.perfis_evento enable row level security;
 -- Sem policies de escrita: acesso só via backend Java, mesmo padrão de sempre.

@@ -58,12 +58,12 @@ public class PerfilEventoController {
             @PathVariable UUID eventoId,
             @PathVariable UUID id,
             @Valid @RequestBody PerfilEventoRequest request) {
-        return service.atualizar(id, request);
+        return service.atualizar(eventoId, id, request);
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('MASTER_ADMIN')")
     public PerfilEventoResponse desativar(@PathVariable UUID eventoId, @PathVariable UUID id) {
-        return service.desativar(id);
+        return service.desativar(eventoId, id);
     }
 }

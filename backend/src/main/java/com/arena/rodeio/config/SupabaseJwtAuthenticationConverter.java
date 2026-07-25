@@ -70,7 +70,7 @@ public class SupabaseJwtAuthenticationConverter implements Converter<Jwt, Abstra
         }
 
         var aprovadoEmAlgumEvento =
-            perfilEventoRepository.existsByFuncionarioIdAndStatusAprovacao(userId, StatusAprovacao.APROVADO);
+            perfilEventoRepository.existsByFuncionarioIdAndStatusAprovacaoAndAtivoTrue(userId, StatusAprovacao.APROVADO);
         if (!aprovadoEmAlgumEvento) {
             log.debug("Sem role para o usuário {}: não aprovado em nenhum evento.", userId);
             return List.of();

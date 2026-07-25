@@ -53,9 +53,22 @@ public class PerfilEventoService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Nenhum cadastro encontrado com este e-mail. A pessoa precisa se cadastrar primeiro."));
 
-        if (repository.findByEventoIdAndFuncionarioId(eventoId, funcionario.getId()).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Este funcionário já faz parte da equipe deste evento.");
+        var existente = repository.findByEventoIdAndFuncionarioId(eventoId, funcionario.getId());
+        if (existente.isPresent()) {
+            var perfilEvento = existente.get();
+            if (perfilEvento.isAtivo()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Este funcionário já faz parte da equipe deste evento.");
+            }
+            // Readicionar alguém removido antes: reativa e volta a PENDENTE
+            // (regra inegociável nº 5 — precisa passar pela aprovação de
+            // novo), em vez de deixar a unique constraint travar para sempre.
+            perfilEvento.reativar(
+                request.cargo(),
+                request.areaTrabalho() == null ? null : request.areaTrabalho().trim(),
+                request.limiteAtencao().setScale(2, RoundingMode.HALF_EVEN),
+                request.limiteCritico().setScale(2, RoundingMode.HALF_EVEN));
+            return PerfilEventoResponse.from(perfilEvento, funcionario);
         }
 
         var perfilEvento = new PerfilEvento(
@@ -98,7 +111,8 @@ public class PerfilEventoService {
             .map(identidade -> {
                 var perfis = perfisPorFuncionario.getOrDefault(identidade.getId(), List.of());
                 var areaRepresentativa = perfis.stream()
-                    .max(Comparator.comparing(PerfilEvento::getAtualizadoEm))
+                    .max(Comparator.comparing(PerfilEvento::getAtualizadoEm,
+                        Comparator.nullsFirst(Comparator.naturalOrder())))
                     .map(PerfilEvento::getAreaTrabalho)
                     .orElse(null);
 
@@ -115,19 +129,25 @@ public class PerfilEventoService {
             .toList();
     }
 
+    /**
+     * Perfis inativos (removidos daquele evento) nunca contam para a
+     * agregação — um `ativo = false` precisa continuar significando "sem
+     * acesso", mesmo que o status_aprovacao gravado ainda seja APROVADO.
+     */
     private StatusAprovacao agregarStatusAprovacao(List<PerfilEvento> perfis) {
-        if (perfis.stream().anyMatch(p -> p.getStatusAprovacao() == StatusAprovacao.APROVADO)) {
+        var ativos = perfis.stream().filter(PerfilEvento::isAtivo).toList();
+        if (ativos.stream().anyMatch(p -> p.getStatusAprovacao() == StatusAprovacao.APROVADO)) {
             return StatusAprovacao.APROVADO;
         }
-        if (perfis.stream().anyMatch(p -> p.getStatusAprovacao() == StatusAprovacao.PENDENTE)) {
+        if (ativos.stream().anyMatch(p -> p.getStatusAprovacao() == StatusAprovacao.PENDENTE)) {
             return StatusAprovacao.PENDENTE;
         }
-        return perfis.isEmpty() ? StatusAprovacao.PENDENTE : StatusAprovacao.REJEITADO;
+        return ativos.isEmpty() ? StatusAprovacao.PENDENTE : StatusAprovacao.REJEITADO;
     }
 
     @Transactional
-    public PerfilEventoResponse atualizar(UUID id, PerfilEventoRequest request) {
-        var perfilEvento = buscarEntidade(id);
+    public PerfilEventoResponse atualizar(UUID eventoId, UUID id, PerfilEventoRequest request) {
+        var perfilEvento = buscarEntidade(eventoId, id);
         perfilEvento.setCargo(request.cargo());
         perfilEvento.setAreaTrabalho(request.areaTrabalho() == null ? null : request.areaTrabalho().trim());
         perfilEvento.setLimiteAtencao(request.limiteAtencao().setScale(2, RoundingMode.HALF_EVEN));
@@ -139,23 +159,26 @@ public class PerfilEventoService {
     /** Aprovação de Gerência: chamada pelo link "Aprovar Peão" do e-mail. Idempotente. */
     @Transactional
     public PerfilEventoResponse aprovar(UUID id) {
-        var perfilEvento = buscarEntidade(id);
+        var perfilEvento = repository.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Perfil de equipe não encontrado."));
         perfilEvento.aprovar();
         return PerfilEventoResponse.from(perfilEvento, buscarIdentidade(perfilEvento.getFuncionarioId()));
     }
 
     /** Remove logicamente a pessoa da equipe DESTE evento — outros eventos não são afetados. */
     @Transactional
-    public PerfilEventoResponse desativar(UUID id) {
-        var perfilEvento = buscarEntidade(id);
+    public PerfilEventoResponse desativar(UUID eventoId, UUID id) {
+        var perfilEvento = buscarEntidade(eventoId, id);
         perfilEvento.desativar();
         return PerfilEventoResponse.from(perfilEvento, buscarIdentidade(perfilEvento.getFuncionarioId()));
     }
 
-    private PerfilEvento buscarEntidade(UUID id) {
-        return repository.findById(id)
+    /** eventoId explícito na URL (Recomendação de Arquitetura nº 6) precisa ser respeitado, não só aceito. */
+    private PerfilEvento buscarEntidade(UUID eventoId, UUID id) {
+        return repository.findByIdAndEventoId(id, eventoId)
             .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Perfil de equipe não encontrado."));
+                HttpStatus.NOT_FOUND, "Perfil de equipe não encontrado neste evento."));
     }
 
     private PerfilFuncionario buscarIdentidade(UUID funcionarioId) {

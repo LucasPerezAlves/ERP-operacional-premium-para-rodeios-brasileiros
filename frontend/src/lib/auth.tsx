@@ -64,7 +64,10 @@ async function buscarPerfil(
     supabase
       .from("perfis_evento")
       .select("status_aprovacao")
-      .eq("funcionario_id", userId),
+      .eq("funcionario_id", userId)
+      // Um perfil desativado (removido daquele evento) nunca deve
+      // continuar liberando acesso, mesmo com status_aprovacao=APROVADO.
+      .eq("ativo", true),
   ]);
 
   if (identidade.error || !identidade.data) {

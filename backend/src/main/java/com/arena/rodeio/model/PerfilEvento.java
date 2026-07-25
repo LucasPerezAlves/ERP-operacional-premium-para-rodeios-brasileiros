@@ -96,6 +96,21 @@ public class PerfilEvento {
         this.ativo = false;
     }
 
+    /**
+     * Readicionar alguém removido antes deste mesmo evento: reativa e
+     * exige nova aprovação (regra inegociável nº 5) em vez de manter
+     * cargo/área/limites antigos silenciosamente.
+     */
+    public void reativar(CargoFuncionario cargo, String areaTrabalho,
+                         BigDecimal limiteAtencao, BigDecimal limiteCritico) {
+        this.ativo = true;
+        this.statusAprovacao = StatusAprovacao.PENDENTE;
+        this.cargo = cargo;
+        this.areaTrabalho = areaTrabalho;
+        this.limiteAtencao = limiteAtencao;
+        this.limiteCritico = limiteCritico;
+    }
+
     // --- getters / setters ---
 
     public UUID getId() {
