@@ -1,6 +1,8 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
   type CSSProperties,
   type FormEvent,
@@ -553,6 +555,27 @@ export default function AuthPage() {
   const { isFlipped, rotationClass } = useAuthFormTransition(mode);
   const isLoading = status.kind === "loading";
 
+  // Login e Cadastro dividem a mesma célula de grid (flip 3D), então o grid
+  // por padrão sempre segue a altura do lado mais alto (Cadastro, com mais
+  // campos) — sobra espaço embaixo quando o Login está ativo. Medimos a
+  // altura real do lado ativo e aplicamos no contêiner via style, com
+  // transição, pra ele "respirar" pro tamanho certo ao trocar de aba.
+  const loginRef = useRef<HTMLFormElement>(null);
+  const registerRef = useRef<HTMLFormElement>(null);
+  const [containerHeight, setContainerHeight] = useState<number>();
+
+  useLayoutEffect(() => {
+    const ativo = mode === "login" ? loginRef.current : registerRef.current;
+    if (!ativo) return;
+
+    const medir = () => setContainerHeight(ativo.scrollHeight);
+    medir();
+
+    const observer = new ResizeObserver(medir);
+    observer.observe(ativo);
+    return () => observer.disconnect();
+  }, [mode]);
+
   // Sessão já ativa e aprovada (ex.: F5 ou retorno ao site) → direto ao painel
   useEffect(() => {
     if (perfil && perfil.statusAprovacao === "APROVADO") {
@@ -705,20 +728,33 @@ export default function AuthPage() {
           </Alerta>
         )}
 
-        {/* Palco de perspectiva 3D — o filho abaixo é o que efetivamente gira */}
+        {/* Palco de perspectiva 3D — o filho abaixo é o que efetivamente gira.
+            A altura/corte fica num wrapper por fora: overflow != visible no
+            mesmo elemento que tem preserve-3d força o navegador a achatar o
+            3D (regra da spec de CSS Transforms), quebrando o flip. */}
         <div className="[perspective:1600px]">
           <div
-            className={`auth-flip-container grid transition-transform duration-700 ease-heavy [transform-style:preserve-3d] ${rotationClass}`}
+            className="overflow-hidden transition-[height] duration-700 ease-heavy"
+            style={{ height: containerHeight }}
           >
+            <div
+              className={`auth-flip-container grid transition-transform duration-700 ease-heavy [transform-style:preserve-3d] ${rotationClass}`}
+            >
             {/* Face frontal: Login. Formulários coexistem no DOM; o inativo
                 vira <fieldset disabled> — inacessível a teclado/leitor de tela
                 e fora da ordem de tabulação, sem sair da árvore do documento. */}
             <form
-              className="col-start-1 row-start-1 flex flex-col justify-center gap-6 [backface-visibility:hidden]"
+              ref={loginRef}
+              className="col-start-1 row-start-1 self-start flex flex-col gap-6 [backface-visibility:hidden]"
               onSubmit={handleSubmit}
               aria-hidden={isFlipped}
             >
               <fieldset disabled={isFlipped} className="contents border-0 p-0">
+                <img
+                  src="/images/logo-1.png"
+                  alt="Velho Promoções"
+                  className="mx-auto h-20 w-auto object-contain sm:h-24"
+                />
                 <FloatingInput
                   id="login-email"
                   label="E-mail"
@@ -760,7 +796,8 @@ export default function AuthPage() {
             {/* Face traseira: Cadastro. Pré-girada 180° para compensar a
                 rotação do container e ficar legível quando exposta. */}
             <form
-              className="col-start-1 row-start-1 flex flex-col gap-6 [backface-visibility:hidden] [transform:rotateY(180deg)]"
+              ref={registerRef}
+              className="col-start-1 row-start-1 self-start flex flex-col gap-6 [backface-visibility:hidden] [transform:rotateY(180deg)]"
               onSubmit={handleSubmit}
               aria-hidden={!isFlipped}
             >
@@ -848,6 +885,7 @@ export default function AuthPage() {
               </fieldset>
             </form>
           </div>
+        </div>
         </div>
       </>
     );
