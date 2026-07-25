@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { listarCaixasFechados, listarFuncionarios, ApiError } from "../lib/api";
+import { listarCaixasFechados, listarEquipeResumo, ApiError } from "../lib/api";
 import { extrairAreasDisponiveis } from "./useGerenciamentoEquipe";
 
 export interface TurnoOperador {
@@ -30,12 +30,12 @@ export function useHistoricoTurnos() {
     setCarregando(true);
     setErro(null);
     try {
-      const [funcionarios, caixasFechados] = await Promise.all([
-        listarFuncionarios(),
+      const [equipe, caixasFechados] = await Promise.all([
+        listarEquipeResumo(),
         listarCaixasFechados(),
       ]);
 
-      const funcionarioPorId = new Map(funcionarios.map((f) => [f.id, f]));
+      const funcionarioPorId = new Map(equipe.map((f) => [f.funcionarioId, f]));
 
       setTurnos(
         caixasFechados
