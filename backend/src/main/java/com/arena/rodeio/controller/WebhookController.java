@@ -16,16 +16,18 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.arena.rodeio.dto.SupabaseWebhookPayload;
+import com.arena.rodeio.repository.PerfilFuncionarioRepository;
 import com.arena.rodeio.service.AprovacaoTokenService;
 import com.arena.rodeio.service.EmailService;
 
 /**
  * Recebe o Database Webhook do Supabase disparado a cada INSERT em
- * perfis_funcionarios (ou seja, a cada cadastro novo — a trigger do banco
- * cria o perfil no mesmo instante do signUp).
+ * perfis_evento (ou seja, a cada vez que o Admin adiciona alguém à
+ * equipe de um evento — Contextos Hierárquicos, fatia 1).
  *
- * Configuração no Supabase: Database > Webhooks > Create webhook
- *   - Table: perfis_funcionarios | Events: INSERT
+ * Configuração no Supabase: Database > Webhooks > editar o webhook
+ * existente
+ *   - Table: perfis_evento (era perfis_funcionarios) | Events: INSERT
  *   - URL: {APP_PUBLIC_BASE_URL}/api/webhooks/novo-cadastro
  *   - HTTP Header: X-Webhook-Secret = {APP_WEBHOOK_SECRET}
  */
@@ -37,15 +39,18 @@ public class WebhookController {
 
     private final EmailService emailService;
     private final AprovacaoTokenService tokenService;
+    private final PerfilFuncionarioRepository perfilFuncionarioRepository;
     private final String webhookSecret;
     private final String publicBaseUrl;
 
     public WebhookController(EmailService emailService,
                              AprovacaoTokenService tokenService,
+                             PerfilFuncionarioRepository perfilFuncionarioRepository,
                              @Value("${app.seguranca.webhook-secret}") String webhookSecret,
                              @Value("${app.public-base-url}") String publicBaseUrl) {
         this.emailService = emailService;
         this.tokenService = tokenService;
+        this.perfilFuncionarioRepository = perfilFuncionarioRepository;
         this.webhookSecret = webhookSecret;
         this.publicBaseUrl = publicBaseUrl;
     }
@@ -61,21 +66,27 @@ public class WebhookController {
         }
 
         if (!"INSERT".equalsIgnoreCase(payload.type())
-                || !"perfis_funcionarios".equals(payload.table())
+                || !"perfis_evento".equals(payload.table())
                 || payload.registro() == null) {
             // Evento que não interessa; responde 200 para o Supabase não reenviar
             return ResponseEntity.ok().build();
         }
 
-        var userId = UUID.fromString(String.valueOf(payload.registro().get("id")));
-        var nome = String.valueOf(payload.registro().getOrDefault("nome_completo", ""));
-        var email = String.valueOf(payload.registro().getOrDefault("email", ""));
+        var perfilEventoId = UUID.fromString(String.valueOf(payload.registro().get("id")));
+        var funcionarioId = UUID.fromString(String.valueOf(payload.registro().get("funcionario_id")));
 
-        var linkAprovacao = "%s/api/auth/aprovar?userId=%s&token=%s"
-            .formatted(publicBaseUrl, userId, tokenService.gerarToken(userId));
+        var funcionario = perfilFuncionarioRepository.findById(funcionarioId).orElse(null);
+        if (funcionario == null) {
+            log.warn("Webhook: funcionário {} não encontrado para o perfil de equipe {}",
+                funcionarioId, perfilEventoId);
+            return ResponseEntity.ok().build();
+        }
 
-        emailService.enviarPedidoAprovacao(nome, email, linkAprovacao);
-        log.info("Pedido de aprovação enviado à gerência para o cadastro {}", userId);
+        var linkAprovacao = "%s/api/auth/aprovar?perfilEventoId=%s&token=%s"
+            .formatted(publicBaseUrl, perfilEventoId, tokenService.gerarToken(perfilEventoId));
+
+        emailService.enviarPedidoAprovacao(funcionario.getNomeCompleto(), funcionario.getEmail(), linkAprovacao);
+        log.info("Pedido de aprovação enviado à gerência para o perfil de equipe {}", perfilEventoId);
 
         return ResponseEntity.ok().build();
     }
