@@ -81,6 +81,18 @@ create index if not exists ix_perfis_evento_evento on public.perfis_evento (even
 alter table public.perfis_evento enable row level security;
 -- Sem policies de escrita: acesso só via backend Java, mesmo padrão de sempre.
 
+-- Leitura do próprio status: o front-end consulta isto DIRETO no Supabase
+-- (lib/auth.tsx, mesmo padrão já usado em perfis_funcionarios desde a
+-- migration 002) para decidir se a pessoa já pode entrar no dashboard —
+-- sem esta policy, o login trava para todo mundo (RLS bloqueia tudo por
+-- padrão quando habilitado sem nenhuma policy de select).
+drop policy if exists "funcionario le os proprios perfis de evento" on public.perfis_evento;
+create policy "funcionario le os proprios perfis de evento"
+  on public.perfis_evento
+  for select
+  to authenticated
+  using ((select auth.uid()) = funcionario_id);
+
 comment on table public.perfis_evento is
     'Perfil operacional de um funcionário DENTRO de um evento específico — cargo, área, aprovação e limites de numerário não são mais compartilhados entre eventos (Contextos Hierárquicos, fatia 1)';
 
@@ -149,6 +161,17 @@ recebe mais o dado que ele espera).
 
 ## Frontend (minha parte)
 
+- **`lib/auth.tsx`** — `buscarPerfil` hoje lê `status_aprovacao` direto de
+  `perfis_funcionarios`. Passa a consultar `perfis_evento` (mesmo cliente
+  Supabase direto, sem passar pelo backend Java): agrega para `APROVADO`
+  se a pessoa está aprovada em **qualquer** evento, `PENDENTE` se não há
+  nenhum aprovado (inclui o caso de zero `perfis_evento` — identidade
+  criada mas ainda não adicionada a nenhum evento), `REJEITADO` só se
+  todos os registros existentes forem rejeição. Sem nenhuma tela de
+  seleção de evento ainda (isso é fatia 4+), "aprovado em algum evento"
+  é o equivalente mais próximo do antigo gate global — `ProtectedRoute`
+  e `AuthPage` continuam checando só `statusAprovacao === "APROVADO"`,
+  sem nenhuma mudança nelas.
 - **`AuthPage.tsx`** — Cadastro perde o campo "Área de Trabalho" (select),
   mantém Nome completo/E-mail/Senha/Confirmar senha/Foto. `signUp`
   `options.data` não envia mais `area_trabalho`.
@@ -179,15 +202,14 @@ recebe mais o dado que ele espera).
   cadastro público.
 - RBAC (`SupabaseJwtAuthenticationConverter`, `@PreAuthorize`) inalterado.
 - Nenhum módulo existente (Caixa, Sangria, SOS, Scorecard) quebra.
-  **Atenção:** `CaixaService`/`NivelAlertaNumerario` hoje leem
-  `limiteAtencao`/`limiteCritico` de `PerfilFuncionario` — como esses
-  campos saem dessa entidade, esse é o único ponto de código existente
-  que **precisa** ser ajustado nesta fatia pra não quebrar a compilação.
-  Sem um evento "ativo" implícito nesta fatia (isso só chega na fatia 2,
-  quando `Caixa` ganha `evento_id`), a fonte mais simples pra esse cálculo
-  passa a ser o `PerfilEvento` do par `(caixa.operadorId, caixa.eventoId)`
-  — mas como `Caixa` ainda não tem `evento_id` agora, o plano precisa
-  decidir entre (a) adicionar um `evento_id` mínimo em `Caixa` já nesta
-  fatia (antecipando um pedaço da fatia 2) ou (b) manter limites
-  hard-coded/default temporariamente em `CaixaService` até a fatia 2
-  chegar. Decisão fica para a fase de plano, não deste spec.
+  **Decisão (confirmada com o usuário na fase de plano):** `CaixaService`
+  passa a usar limiares fixos temporários (5000,00/10000,00 — os mesmos
+  defaults de coluna de antes) em vez de ler `PerfilFuncionario`, e a
+  snapshot de valor/hora do fechamento usa só o valor GLOBAL (sem
+  override por área) — ambos até a fatia 2 dar `evento_id` a `Caixa` e
+  permitir resolver o `PerfilEvento` certo. `Caixa` **não** ganha
+  `evento_id` nesta fatia (mantém o "fora de escopo" abaixo). Consequência
+  aceita: `GerenciamentoEquipe.tsx` (tela "Equipe do evento") precisa ser
+  adaptada para listar/editar `PerfilEvento` em vez de `PerfilFuncionario`
+  — como ainda não existe rota aninhada por evento, ganha um seletor de
+  evento local (temporário, substituído pela navegação real na fatia 4+).
