@@ -61,6 +61,12 @@ class CaixaServiceTest {
         return perfil;
     }
 
+    private PerfilEvento perfilPendente(UUID eventoId, UUID operadorId,
+                                        String area, String atencao, String critico) {
+        return new PerfilEvento(eventoId, operadorId, CargoFuncionario.CAIXA,
+            area, new BigDecimal(atencao), new BigDecimal(critico));
+    }
+
     @Test
     void fechar_calculaMinutosEValorTotalQuandoValorHoraConfigurado() {
         var operadorId = UUID.randomUUID();
@@ -78,9 +84,9 @@ class CaixaServiceTest {
         when(perfilEventoRepository.findByEventoIdAndFuncionarioId(any(), any()))
             .thenReturn(Optional.empty());
 
-        // TEMPORÁRIO (Contextos Hierárquicos, fatia 1): a área do operador
-        // não é mais lida de PerfilFuncionario — sem evento_id em Caixa
-        // ainda, o snapshot de valor/hora resolve só o valor GLOBAL (null).
+        // Sem PerfilEvento cadastrado para este operador neste evento
+        // (stub acima retorna Optional.empty()) a área de trabalho não é
+        // resolvida — o snapshot de valor/hora cai no valor GLOBAL (null).
         when(valorHoraService.resolverValorHoraEfetivoAgora(null))
             .thenReturn(Optional.of(new BigDecimal("20.00")));
 
@@ -164,6 +170,42 @@ class CaixaServiceTest {
 
         var request = new AberturaCaixaRequest(operadorId, new BigDecimal("100.00"));
 
+        assertThatThrownBy(() -> service.abrir(UUID.randomUUID(), eventoId, request))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("não faz parte da equipe");
+    }
+
+    @Test
+    void abrir_rejeitaOperadorComPerfilPendenteNoEvento() {
+        var eventoId = UUID.randomUUID();
+        var operadorId = UUID.randomUUID();
+        when(eventoRepository.existsById(eventoId)).thenReturn(true);
+        when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
+            .thenReturn(Optional.of(perfilPendente(eventoId, operadorId, "Bar de Fora", "5000.00", "10000.00")));
+
+        var request = new AberturaCaixaRequest(operadorId, new BigDecimal("100.00"));
+
+        // Perfil existe mas ainda não passou pela aprovação da gerência
+        // (regra inegociável nº 5) — não pode abrir caixa.
+        assertThatThrownBy(() -> service.abrir(UUID.randomUUID(), eventoId, request))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("não faz parte da equipe");
+    }
+
+    @Test
+    void abrir_rejeitaOperadorComPerfilAprovadoMasInativoNoEvento() {
+        var eventoId = UUID.randomUUID();
+        var operadorId = UUID.randomUUID();
+        when(eventoRepository.existsById(eventoId)).thenReturn(true);
+        var perfil = perfilAprovado(eventoId, operadorId, "Bar de Fora", "5000.00", "10000.00");
+        perfil.desativar();
+        when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
+            .thenReturn(Optional.of(perfil));
+
+        var request = new AberturaCaixaRequest(operadorId, new BigDecimal("100.00"));
+
+        // Perfil aprovado no passado, mas removido da equipe deste evento
+        // (ativo = false) — não pode abrir caixa.
         assertThatThrownBy(() -> service.abrir(UUID.randomUUID(), eventoId, request))
             .isInstanceOf(ResponseStatusException.class)
             .hasMessageContaining("não faz parte da equipe");
