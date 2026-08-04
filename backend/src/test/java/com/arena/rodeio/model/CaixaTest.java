@@ -11,7 +11,7 @@ class CaixaTest {
 
     @Test
     void fechar_gravaSnapshotDeJornadaQuandoValorHoraInformado() {
-        var caixa = new Caixa(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("100.00"));
+        var caixa = new Caixa(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("100.00"));
 
         caixa.fechar(new BigDecimal("150.00"), "Fim de turno",
             new BigDecimal("20.00"), new BigDecimal("190.00"));
@@ -25,7 +25,7 @@ class CaixaTest {
 
     @Test
     void fechar_aceitaSnapshotNuloQuandoValorHoraNaoConfigurado() {
-        var caixa = new Caixa(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("100.00"));
+        var caixa = new Caixa(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("100.00"));
 
         caixa.fechar(new BigDecimal("150.00"), "Fim de turno", null, null);
 
