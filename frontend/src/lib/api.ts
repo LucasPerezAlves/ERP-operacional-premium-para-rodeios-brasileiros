@@ -125,14 +125,18 @@ export class ApiError extends Error {
   }
 }
 
-// O back-end ainda não expõe a razão do erro no corpo (include-message do
-// Spring); mapeamos por status até essa melhoria chegar no módulo seguinte.
+// Fallback só usado quando o back-end não manda "mensagem" no corpo (ex.:
+// erro sem @RestControllerAdvice cobrindo, corpo vazio). O GlobalExceptionHandler
+// já expõe o texto pt-BR de toda ResponseStatusException — por isso este mapa
+// fica neutro por status em vez de descrever um cenário específico: 422 hoje
+// cobre tanto sangria maior que o caixa quanto operador fora da equipe do
+// evento, entre outros usos futuros.
 const MENSAGENS_POR_STATUS: Record<number, string> = {
   401: "Sessão expirada. Saia e entre novamente.",
   403: "Você não tem permissão para esta ação.",
   404: "Não encontrado.",
   409: "Conflito: a ação não é permitida no estado atual.",
-  422: "Valor maior que o dinheiro disponível no caixa.",
+  422: "Não foi possível concluir: a operação não é válida neste estado.",
 };
 
 async function request<T>(
@@ -347,8 +351,9 @@ export interface EquipeResumoApi {
 /**
  * Exclusivo do Admin — resumo agregado da equipe através de TODOS os
  * eventos (aprovado em qualquer evento + área do PerfilEvento mais
- * recente). Usado pelas telas ainda globais nesta fatia: Abrir Caixa,
- * Centro de Operações, Histórico de Turnos, Scorecard.
+ * recente). Usado pelas telas ainda globais nesta fatia: Centro de
+ * Operações, Histórico de Turnos, Scorecard. Abrir Caixa migrou para
+ * listarEquipeDoEvento (escopado ao evento selecionado).
  */
 export function listarEquipeResumo(): Promise<EquipeResumoApi[]> {
   return request<EquipeResumoApi[]>("/api/equipe", "GET") as Promise<EquipeResumoApi[]>;

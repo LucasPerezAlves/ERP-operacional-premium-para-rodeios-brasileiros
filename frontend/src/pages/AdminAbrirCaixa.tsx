@@ -94,7 +94,7 @@ export default function AdminAbrirCaixa() {
             Toque no funcionário que vai receber o caixa neste turno.
           </p>
 
-          {carregando ? (
+          {carregando || carregandoEventos ? (
             <Carregando rotulo="Carregando equipe..." />
           ) : eventos.length === 0 ? (
             // Sem evento cadastrado a lista vem sempre vazia — o problema não é

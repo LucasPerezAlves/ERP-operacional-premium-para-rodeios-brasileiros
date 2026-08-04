@@ -67,6 +67,25 @@ class CaixaServiceTest {
             area, new BigDecimal(atencao), new BigDecimal(critico));
     }
 
+    /**
+     * Evento fictício em RASCUNHO (status default de Evento) — usado nos
+     * testes de abrir() que não exercitam a validação de status em si,
+     * só precisam de um Evento existente e num estado permitido.
+     */
+    private Evento eventoRascunho() {
+        return new Evento("Rodeio Teste", "rodeio-teste", UUID.randomUUID(),
+            LocalDate.now(), LocalDate.now().plusDays(1));
+    }
+
+    /** Evento avançado até ENCERRADO pela sequência real de transições. */
+    private Evento eventoEncerrado() {
+        var evento = eventoRascunho();
+        evento.publicar();
+        evento.iniciar();
+        evento.encerrar();
+        return evento;
+    }
+
     @Test
     void fechar_calculaMinutosEValorTotalQuandoValorHoraConfigurado() {
         var operadorId = UUID.randomUUID();
@@ -130,6 +149,38 @@ class CaixaServiceTest {
     }
 
     @Test
+    void fechar_aplicaValorHoraDoOverrideDaAreaDoPerfilDoEvento() {
+        var eventoId = UUID.randomUUID();
+        var operadorId = UUID.randomUUID();
+        var caixa = mock(Caixa.class);
+        when(caixa.getId()).thenReturn(UUID.randomUUID());
+        when(caixa.getEventoId()).thenReturn(eventoId);
+        when(caixa.getOperadorId()).thenReturn(operadorId);
+        when(caixa.estaAberto()).thenReturn(true);
+        when(caixa.getSaldoInicial()).thenReturn(new BigDecimal("100.00"));
+        when(caixa.getDataAbertura()).thenReturn(Instant.now().minus(60, ChronoUnit.MINUTES));
+        when(caixaRepository.findById(any())).thenReturn(Optional.of(caixa));
+        when(vendaRepository.somarPorCaixaEFormaPagamento(any(), any())).thenReturn(BigDecimal.ZERO);
+        when(sangriaRepository.somarPorCaixa(any())).thenReturn(BigDecimal.ZERO);
+
+        when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
+            .thenReturn(Optional.of(perfilAprovado(eventoId, operadorId, "Portaria", "5000.00", "10000.00")));
+        // Override da area vale mais que o global: se o service passar null,
+        // este stub nao casa e o valor/hora sai nulo, quebrando o teste.
+        when(valorHoraService.resolverValorHoraEfetivoAgora("Portaria"))
+            .thenReturn(Optional.of(new BigDecimal("40.00")));
+
+        service.fechar(caixa.getId(), new FecharCaixaRequest(new BigDecimal("100.00"), "Fim de turno"));
+
+        // 60 min a R$40,00/h = R$40,00
+        org.mockito.Mockito.verify(caixa).fechar(
+            org.mockito.ArgumentMatchers.eq(new BigDecimal("100.00")),
+            org.mockito.ArgumentMatchers.eq("Fim de turno"),
+            org.mockito.ArgumentMatchers.argThat(v -> v != null && v.compareTo(new BigDecimal("40.00")) == 0),
+            org.mockito.ArgumentMatchers.argThat(v -> v != null && v.compareTo(new BigDecimal("40.00")) == 0));
+    }
+
+    @Test
     void avaliarNivelAlerta_usaLimiaresDoPerfilDoEvento() {
         var eventoId = UUID.randomUUID();
         var operadorId = UUID.randomUUID();
@@ -164,7 +215,7 @@ class CaixaServiceTest {
     void abrir_rejeitaOperadorQueNaoEDaEquipeDoEvento() {
         var eventoId = UUID.randomUUID();
         var operadorId = UUID.randomUUID();
-        when(eventoRepository.existsById(eventoId)).thenReturn(true);
+        when(eventoRepository.findById(eventoId)).thenReturn(Optional.of(eventoRascunho()));
         when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
             .thenReturn(Optional.empty());
 
@@ -179,7 +230,7 @@ class CaixaServiceTest {
     void abrir_rejeitaOperadorComPerfilPendenteNoEvento() {
         var eventoId = UUID.randomUUID();
         var operadorId = UUID.randomUUID();
-        when(eventoRepository.existsById(eventoId)).thenReturn(true);
+        when(eventoRepository.findById(eventoId)).thenReturn(Optional.of(eventoRascunho()));
         when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
             .thenReturn(Optional.of(perfilPendente(eventoId, operadorId, "Bar de Fora", "5000.00", "10000.00")));
 
@@ -196,7 +247,7 @@ class CaixaServiceTest {
     void abrir_rejeitaOperadorComPerfilAprovadoMasInativoNoEvento() {
         var eventoId = UUID.randomUUID();
         var operadorId = UUID.randomUUID();
-        when(eventoRepository.existsById(eventoId)).thenReturn(true);
+        when(eventoRepository.findById(eventoId)).thenReturn(Optional.of(eventoRascunho()));
         var perfil = perfilAprovado(eventoId, operadorId, "Bar de Fora", "5000.00", "10000.00");
         perfil.desativar();
         when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
@@ -214,7 +265,7 @@ class CaixaServiceTest {
     @Test
     void abrir_rejeitaEventoInexistente() {
         var eventoId = UUID.randomUUID();
-        when(eventoRepository.existsById(eventoId)).thenReturn(false);
+        when(eventoRepository.findById(eventoId)).thenReturn(Optional.empty());
 
         var request = new AberturaCaixaRequest(UUID.randomUUID(), new BigDecimal("100.00"));
 
@@ -224,11 +275,28 @@ class CaixaServiceTest {
     }
 
     @Test
+    void abrir_rejeitaEventoEncerrado() {
+        var eventoId = UUID.randomUUID();
+        when(eventoRepository.findById(eventoId)).thenReturn(Optional.of(eventoEncerrado()));
+
+        var request = new AberturaCaixaRequest(UUID.randomUUID(), new BigDecimal("100.00"));
+
+        // Centro de Operações de evento ENCERRADO é somente-leitura — nunca
+        // "Abrir Caixa" (ver CLAUDE.md § Histórico de Eventos).
+        assertThatThrownBy(() -> service.abrir(UUID.randomUUID(), eventoId, request))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("Não é possível abrir caixa")
+            .hasMessageContaining("ENCERRADO")
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode().value())
+                .isEqualTo(422));
+    }
+
+    @Test
     void abrir_rejeitaQuemJaTemCaixaAbertoCitandoOEvento() {
         var eventoDestino = UUID.randomUUID();
         var eventoDoCaixaAberto = UUID.randomUUID();
         var operadorId = UUID.randomUUID();
-        when(eventoRepository.existsById(eventoDestino)).thenReturn(true);
+        when(eventoRepository.findById(eventoDestino)).thenReturn(Optional.of(eventoRascunho()));
         when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoDestino, operadorId))
             .thenReturn(Optional.of(perfilAprovado(eventoDestino, operadorId, "Bar de Fora", "5000.00", "10000.00")));
 
@@ -254,17 +322,21 @@ class CaixaServiceTest {
         var eventoId = UUID.randomUUID();
         var operadorId = UUID.randomUUID();
         var adminId = UUID.randomUUID();
-        when(eventoRepository.existsById(eventoId)).thenReturn(true);
+        when(eventoRepository.findById(eventoId)).thenReturn(Optional.of(eventoRascunho()));
+        // Limiares baixos (50/100) com saldo inicial de 60: só sai ATENCAO se
+        // o service realmente usar ESTE perfil — 5000/10000 (o fallback)
+        // classificaria o mesmo saldo como NORMAL e não provaria nada
+        // (Achado 5 da revisão).
         when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
-            .thenReturn(Optional.of(perfilAprovado(eventoId, operadorId, "Bar de Fora", "5000.00", "10000.00")));
+            .thenReturn(Optional.of(perfilAprovado(eventoId, operadorId, "Bar de Fora", "50.00", "100.00")));
         when(caixaRepository.findByOperadorIdAndStatus(operadorId, StatusCaixa.ABERTO))
             .thenReturn(Optional.empty());
         when(caixaRepository.save(any())).thenAnswer(invocacao -> invocacao.getArgument(0));
 
-        var resposta = service.abrir(adminId, eventoId, new AberturaCaixaRequest(operadorId, new BigDecimal("100.00")));
+        var resposta = service.abrir(adminId, eventoId, new AberturaCaixaRequest(operadorId, new BigDecimal("60.00")));
 
         assertThat(resposta.operadorId()).isEqualTo(operadorId);
-        assertThat(resposta.nivelAlerta().name()).isEqualTo("NORMAL");
+        assertThat(resposta.nivelAlerta().name()).isEqualTo("ATENCAO");
         org.mockito.Mockito.verify(caixaRepository).save(org.mockito.ArgumentMatchers.argThat(
             c -> eventoId.equals(c.getEventoId()) && operadorId.equals(c.getOperadorId())));
     }
