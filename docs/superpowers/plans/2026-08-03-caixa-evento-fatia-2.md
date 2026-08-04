@@ -30,7 +30,7 @@
 **Interfaces:**
 - Produces: coluna `caixas.evento_id` (uuid, NOT NULL, FK → `eventos.id`) e índice `ix_caixas_evento`.
 
-- [ ] **Step 1: Escrever a migration**
+- [ ] **Step 4: Escrever a migration**
 
 ```sql
 -- Fase 2 dos Contextos Hierarquicos: Caixa passa a pertencer a um evento.
@@ -55,11 +55,11 @@ comment on column public.caixas.evento_id is
     'Evento ao qual este turno pertence. Venda e Sangria herdam o escopo transitivamente via caixa_id — nunca ganham evento_id proprio (Contextos Hierarquicos, fatia 2)';
 ```
 
-- [ ] **Step 2: Confirmar com o usuário antes de executar**
+- [ ] **Step 5: Confirmar com o usuário antes de executar**
 
 Os quatro `DELETE` apagam 8 caixas, 9 vendas, 3 sangrias e 1 SOS. É destrutivo e sem volta. **Pedir confirmação explícita** e só então rodar via Supabase.
 
-- [ ] **Step 3: Executar e verificar**
+- [ ] **Step 6: Executar e verificar**
 
 Depois de rodar, conferir:
 
@@ -72,7 +72,7 @@ select count(*) from public.caixas;
 
 Esperado: `evento_id` presente com `is_nullable = NO`; índice `ix_caixas_evento` na lista; `count = 0`.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add backend/db/014_caixa_evento.sql
@@ -81,15 +81,24 @@ git commit -m "feat(back): migration de evento_id em caixas"
 
 ---
 
-## Task 2: `Caixa` ganha `eventoId`
+## Task 2: `Caixa` por evento — entidade, service e as duas dívidas
+
+> Entidade e call sites no mesmo commit: trocar a assinatura do construtor
+> quebra o `CaixaService`, então separá-los geraria um commit que não
+> compila e uma task sem ciclo de teste próprio.
 
 **Files:**
 - Modify: `backend/src/main/java/com/arena/rodeio/model/Caixa.java`
+- Modify: `backend/src/main/java/com/arena/rodeio/service/CaixaService.java`
+- Modify: `backend/src/main/java/com/arena/rodeio/repository/CaixaRepository.java`
+- Modify: `backend/src/main/java/com/arena/rodeio/service/VendaService.java:53`
+- Test: `backend/src/test/java/com/arena/rodeio/service/CaixaServiceTest.java`
 
 **Interfaces:**
-- Produces: `Caixa.getEventoId()` e o construtor `Caixa(UUID eventoId, UUID operadorId, UUID abertoPorAdminId, BigDecimal saldoInicial)` — a ordem dos parâmetros importa, todos os call sites mudam.
+- Consumes: `Caixa.getEventoId()` (esta mesma task); `PerfilEventoRepository.findByEventoIdAndFuncionarioId(UUID, UUID)` e `EventoRepository.existsById(UUID)` (ambos já existem desde a fatia 1).
+- Produces: `CaixaService.abrir(UUID adminId, UUID eventoId, AberturaCaixaRequest request)` e `CaixaService.avaliarNivelAlerta(Caixa caixa, BigDecimal saldoEmEspecie)` — assinaturas novas, consumidas pela Task 3.
 
-- [ ] **Step 1: Adicionar o campo**
+- [ ] **Step 1: Adicionar o campo `eventoId` na entidade `Caixa`**
 
 Em `Caixa.java`, logo antes de `operadorId`:
 
@@ -100,7 +109,7 @@ Em `Caixa.java`, logo antes de `operadorId`:
 
 ```
 
-- [ ] **Step 2: Trocar o construtor público**
+- [ ] **Step 2: Trocar o construtor público de `Caixa`**
 
 De:
 
@@ -123,7 +132,7 @@ Para:
     }
 ```
 
-- [ ] **Step 3: Adicionar o getter**
+- [ ] **Step 3: Adicionar o getter de `Caixa`**
 
 Junto dos demais getters, antes de `getOperadorId()`:
 
@@ -134,35 +143,7 @@ Junto dos demais getters, antes de `getOperadorId()`:
 
 ```
 
-- [ ] **Step 4: Compilar (vai falhar — esperado)**
-
-```bash
-cd backend && mvn -q compile
-```
-
-Esperado: FALHA em `CaixaService.java` (construtor antigo com 3 argumentos). É o esperado — corrigido na Task 3.
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add backend/src/main/java/com/arena/rodeio/model/Caixa.java
-git commit -m "feat(back): Caixa passa a referenciar o evento"
-```
-
----
-
-## Task 3: `CaixaService` — abertura por evento e as duas dívidas
-
-**Files:**
-- Modify: `backend/src/main/java/com/arena/rodeio/service/CaixaService.java`
-- Modify: `backend/src/main/java/com/arena/rodeio/service/VendaService.java:53`
-- Test: `backend/src/test/java/com/arena/rodeio/service/CaixaServiceTest.java`
-
-**Interfaces:**
-- Consumes: `Caixa.getEventoId()` (Task 2); `PerfilEventoRepository.findByEventoIdAndFuncionarioId(UUID, UUID)` e `EventoRepository.existsById(UUID)` (ambos já existem desde a fatia 1).
-- Produces: `CaixaService.abrir(UUID adminId, UUID eventoId, AberturaCaixaRequest request)` e `CaixaService.avaliarNivelAlerta(Caixa caixa, BigDecimal saldoEmEspecie)` — assinaturas novas, consumidas pela Task 4.
-
-- [ ] **Step 1: Escrever os testes que falham**
+- [ ] **Step 4: Escrever os testes que falham**
 
 Em `CaixaServiceTest.java`, trocar o bloco de mocks/`setUp` por (as duas dependências novas entram no construtor):
 
@@ -332,7 +313,7 @@ E, nesses mesmos dois testes, o stub de valor/hora continua sendo por `null` (se
         when(valorHoraService.resolverValorHoraEfetivoAgora(null))
 ```
 
-- [ ] **Step 2: Rodar e confirmar que falha**
+- [ ] **Step 5: Rodar e confirmar que falha**
 
 ```bash
 cd backend && mvn -q test -Dtest=CaixaServiceTest
@@ -340,7 +321,7 @@ cd backend && mvn -q test -Dtest=CaixaServiceTest
 
 Esperado: FALHA de compilação — construtor de `CaixaService` com 4 argumentos, `abrir` com 2, `avaliarNivelAlerta(UUID, BigDecimal)`.
 
-- [ ] **Step 3: Trocar as dependências e o cabeçalho das constantes**
+- [ ] **Step 6: Trocar as dependências e o cabeçalho das constantes**
 
 Em `CaixaService.java`, substituir o bloco do Javadoc das constantes + campos + construtor por:
 
@@ -386,7 +367,7 @@ import com.arena.rodeio.repository.EventoRepository;
 import com.arena.rodeio.repository.PerfilEventoRepository;
 ```
 
-- [ ] **Step 4: Reescrever `abrir`**
+- [ ] **Step 7: Reescrever `abrir`**
 
 Substituir o método `abrir` inteiro (Javadoc incluso) por:
 
@@ -441,7 +422,7 @@ Adicionar o import de `Evento`:
 import com.arena.rodeio.model.Evento;
 ```
 
-- [ ] **Step 5: Reescrever `avaliarNivelAlerta` (dívida nº 1)**
+- [ ] **Step 8: Reescrever `avaliarNivelAlerta` (dívida nº 1)**
 
 Substituir o método `avaliarNivelAlerta` inteiro por:
 
@@ -468,7 +449,7 @@ Substituir o método `avaliarNivelAlerta` inteiro por:
     }
 ```
 
-- [ ] **Step 6: Atualizar os outros dois call sites internos + `fechar` (dívida nº 2)**
+- [ ] **Step 9: Atualizar os outros dois call sites internos + `fechar` (dívida nº 2)**
 
 Em `paraResponse`, trocar `avaliarNivelAlerta(caixa.getOperadorId(), saldoEmEspecie)` por `avaliarNivelAlerta(caixa, saldoEmEspecie)`:
 
@@ -519,7 +500,7 @@ E a linha final do `fechar`, de `avaliarNivelAlerta(caixa.getOperadorId(), saldo
         return CaixaResponse.from(caixa, saldoEmEspecie, avaliarComPerfil(perfilEvento, saldoEmEspecie));
 ```
 
-- [ ] **Step 7: Remover o método órfão do `CaixaRepository`**
+- [ ] **Step 10: Remover o método órfão do `CaixaRepository`**
 
 `existsByOperadorIdAndStatus` era usado só pelo `abrir`, que agora usa
 `findByOperadorIdAndStatus` (precisa do caixa para descobrir o evento).
@@ -530,7 +511,7 @@ Apagar de `backend/src/main/java/com/arena/rodeio/repository/CaixaRepository.jav
 
 ```
 
-- [ ] **Step 8: Atualizar `VendaService`**
+- [ ] **Step 11: Atualizar `VendaService`**
 
 Em `VendaService.java:53`, trocar:
 
@@ -544,7 +525,7 @@ Por:
         var nivelAlerta = caixaService.avaliarNivelAlerta(caixa, saldoEmEspecie);
 ```
 
-- [ ] **Step 9: Rodar a suíte inteira**
+- [ ] **Step 12: Rodar a suíte inteira**
 
 ```bash
 cd backend && mvn -q test && grep -h "Tests run" target/surefire-reports/*.txt
@@ -552,10 +533,12 @@ cd backend && mvn -q test && grep -h "Tests run" target/surefire-reports/*.txt
 
 Esperado: todos verdes, incluindo os 5 testes novos de `CaixaServiceTest`.
 
-- [ ] **Step 10: Commit**
+- [ ] **Step 13: Commit**
 
 ```bash
-git add backend/src/main/java/com/arena/rodeio/service/CaixaService.java \
+git add backend/src/main/java/com/arena/rodeio/model/Caixa.java \
+        backend/src/main/java/com/arena/rodeio/repository/CaixaRepository.java \
+        backend/src/main/java/com/arena/rodeio/service/CaixaService.java \
         backend/src/main/java/com/arena/rodeio/service/VendaService.java \
         backend/src/test/java/com/arena/rodeio/service/CaixaServiceTest.java
 git commit -m "feat(back): caixa por evento e limiares reais do PerfilEvento"
@@ -563,17 +546,17 @@ git commit -m "feat(back): caixa por evento e limiares reais do PerfilEvento"
 
 ---
 
-## Task 4: `EventoCaixaController` — rota aninhada de abertura
+## Task 3: `EventoCaixaController` — rota aninhada de abertura
 
 **Files:**
 - Create: `backend/src/main/java/com/arena/rodeio/controller/EventoCaixaController.java`
 - Modify: `backend/src/main/java/com/arena/rodeio/controller/CaixaController.java` (remove o `POST /abrir`)
 
 **Interfaces:**
-- Consumes: `CaixaService.abrir(UUID adminId, UUID eventoId, AberturaCaixaRequest request)` (Task 3).
+- Consumes: `CaixaService.abrir(UUID adminId, UUID eventoId, AberturaCaixaRequest request)` (Task 2).
 - Produces: `POST /api/eventos/{eventoId}/caixas/abrir` — consumido pelo front-end na Task 5.
 
-- [ ] **Step 1: Criar o controller**
+- [ ] **Step 4: Criar o controller**
 
 ```java
 package com.arena.rodeio.controller;
@@ -635,7 +618,7 @@ public class EventoCaixaController {
 }
 ```
 
-- [ ] **Step 2: Remover o endpoint antigo do `CaixaController`**
+- [ ] **Step 5: Remover o endpoint antigo do `CaixaController`**
 
 Apagar o método `abrir` inteiro (com o Javadoc) de `CaixaController.java`:
 
@@ -658,7 +641,7 @@ Apagar o método `abrir` inteiro (com o Javadoc) de `CaixaController.java`:
 
 Depois remover os imports que ficaram sem uso em `CaixaController.java`: `java.net.URI` continua usado (por `vender` e `sangria`), mas `AberturaCaixaRequest` sai.
 
-- [ ] **Step 3: Compilar e rodar a suíte**
+- [ ] **Step 6: Compilar e rodar a suíte**
 
 ```bash
 cd backend && mvn -q test
@@ -666,7 +649,7 @@ cd backend && mvn -q test
 
 Esperado: compila e todos os testes passam.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add backend/src/main/java/com/arena/rodeio/controller/EventoCaixaController.java \
@@ -676,7 +659,7 @@ git commit -m "feat(back): abertura de caixa vira rota aninhada por evento"
 
 ---
 
-## Task 5: Front-end — seletor de evento em Abrir Caixa
+## Task 4: Front-end — seletor de evento em Abrir Caixa
 
 **Files:**
 - Modify: `frontend/src/lib/api.ts` (função `abrirCaixaParaOperador`)
@@ -684,10 +667,10 @@ git commit -m "feat(back): abertura de caixa vira rota aninhada por evento"
 - Modify: `frontend/src/pages/AdminAbrirCaixa.tsx`
 
 **Interfaces:**
-- Consumes: `POST /api/eventos/{eventoId}/caixas/abrir` (Task 4); `listarEquipeDoEvento(eventoId)` e `useEventos()` (ambos da fatia 1).
+- Consumes: `POST /api/eventos/{eventoId}/caixas/abrir` (Task 3); `listarEquipeDoEvento(eventoId)` e `useEventos()` (ambos da fatia 1).
 - Produces: `useAdminAbrirCaixa(eventoId: string | null)`.
 
-- [ ] **Step 1: Atualizar a chamada de API**
+- [ ] **Step 4: Atualizar a chamada de API**
 
 Em `frontend/src/lib/api.ts`, substituir:
 
@@ -720,7 +703,7 @@ export function abrirCaixaParaOperador(
 }
 ```
 
-- [ ] **Step 2: Parametrizar o hook por evento**
+- [ ] **Step 5: Parametrizar o hook por evento**
 
 Em `frontend/src/hooks/useAdminAbrirCaixa.ts`, trocar o import:
 
@@ -813,7 +796,7 @@ E o `abrirCaixa` passa a mandar o evento:
   );
 ```
 
-- [ ] **Step 3: Adicionar o seletor de evento na tela**
+- [ ] **Step 6: Adicionar o seletor de evento na tela**
 
 Em `frontend/src/pages/AdminAbrirCaixa.tsx`, adicionar os imports:
 
@@ -863,7 +846,7 @@ Logo abaixo do `<h1>`, adicionar o seletor:
       </div>
 ```
 
-- [ ] **Step 4: Verificar tipos e build**
+- [ ] **Step 7: Verificar tipos e build**
 
 ```bash
 cd frontend && npx tsc --noEmit && npm run build
@@ -871,7 +854,7 @@ cd frontend && npx tsc --noEmit && npm run build
 
 Esperado: sem erros.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add frontend/src/lib/api.ts frontend/src/hooks/useAdminAbrirCaixa.ts frontend/src/pages/AdminAbrirCaixa.tsx
@@ -880,18 +863,18 @@ git commit -m "feat(front): abrir caixa passa a ser por evento"
 
 ---
 
-## Task 6: Verificação ponta a ponta
+## Task 5: Verificação ponta a ponta
 
 **Files:** nenhum (só verificação).
 
-- [ ] **Step 1: Subir back-end e front-end**
+- [ ] **Step 4: Subir back-end e front-end**
 
 ```bash
 cd backend && ./run-local.sh    # terminal 1
 cd frontend && npm run dev      # terminal 2
 ```
 
-- [ ] **Step 2: Roteiro pela API (com JWT real do admin)**
+- [ ] **Step 5: Roteiro pela API (com JWT real do admin)**
 
 1. Criar/usar um evento e garantir um operador `APROVADO` na equipe dele.
 2. `POST /api/eventos/{eventoId}/caixas/abrir` com esse operador → **201**, resposta com `nivelAlerta`.
@@ -904,19 +887,19 @@ cd frontend && npm run dev      # terminal 2
 6. `POST /api/eventos/{eventoIdInexistente}/caixas/abrir` → **404**.
 7. Confirmar que `POST /api/caixas/abrir` (rota antiga) agora responde **404/405**.
 
-- [ ] **Step 3: Verificar a dívida nº 1 quitada (o ponto central da fatia)**
+- [ ] **Step 6: Verificar a dívida nº 1 quitada (o ponto central da fatia)**
 
 1. Em Gerenciamento de Equipe, editar os limites do operador para algo baixo (ex.: atenção R$ 100, crítico R$ 200).
 2. Vender R$ 150 em DINHEIRO no caixa dele.
 3. A resposta deve trazer `nivelAlerta: "ATENCAO"` — **antes desta fatia viria `NORMAL`**, porque o limiar fixo era 5000. É esta diferença que prova a dívida quitada.
 
-- [ ] **Step 4: Verificar a dívida nº 2 quitada**
+- [ ] **Step 7: Verificar a dívida nº 2 quitada**
 
 1. Configurar um valor/hora específico para a área do operador (ex.: "Bar de Fora").
 2. Fechar o caixa dele.
 3. O `valorHoraAplicado` do comprovante deve ser o da **área**, não o global.
 
-- [ ] **Step 5: Reportar divergências ao usuário** antes de considerar a fatia concluída.
+- [ ] **Step 8: Reportar divergências ao usuário** antes de considerar a fatia concluída.
 
 ---
 
