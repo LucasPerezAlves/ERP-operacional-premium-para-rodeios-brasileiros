@@ -1,6 +1,7 @@
 # Sidebar Operacional do Admin ("Porteira da Arena") — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Plano de execução task a task. Cada task termina numa entrega testável e
+> num commit próprio; os passos usam checkbox (`- [ ]`) para acompanhamento.
 
 **Goal:** Substituir a navegação por cards + links "Voltar" do módulo admin por uma sidebar colapsável permanente (280↔72px, drawer no mobile), via rotas aninhadas com `AdminLayout` + `<Outlet>`.
 
@@ -18,7 +19,7 @@
 - Toda animação decorativa respeita `prefers-reduced-motion` (novo keyframe entra na lista do `index.css`).
 - Foco: `focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/30` (padrão do projeto).
 - Não há framework de testes no front: o ciclo de verificação de cada task é `npm run build` (roda `tsc -b`, com `noUnusedLocals` ligado — import sobrando quebra o build) a partir de `frontend/`.
-- Commits frequentes, mensagens em pt-BR estilo do repo, terminando com `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
+- Commits frequentes, mensagens em pt-BR no estilo do repo.
 - **Nada do fluxo do Operador é alterado** (`DashboardLayout.tsx`, `OperadorLandingPage.tsx`, `OperadorVenda.tsx` intocados).
 
 ---

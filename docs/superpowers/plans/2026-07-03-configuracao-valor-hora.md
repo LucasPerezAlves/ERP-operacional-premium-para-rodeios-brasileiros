@@ -1,6 +1,7 @@
 # Configuração de Valor/Hora Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Plano de execução task a task. Cada task termina numa entrega testável e
+> num commit próprio; os passos usam checkbox (`- [ ]`) para acompanhamento.
 
 **Goal:** Permitir que o MASTER_ADMIN configure, na tela Gerenciamento de Equipe, um valor/hora padrão (global) e valores/hora específicos por área de trabalho (opcional, override seletivo), com vigência versionada e histórico auditável.
 

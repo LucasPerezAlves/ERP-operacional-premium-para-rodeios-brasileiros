@@ -1,6 +1,7 @@
 # Controle de Jornada Operacional (Horas × Valor/Hora) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Plano de execução task a task. Cada task termina numa entrega testável e
+> num commit próprio; os passos usam checkbox (`- [ ]`) para acompanhamento.
 
 **Goal:** Ao fechar um caixa, calcular e persistir (como snapshot imutável) as horas trabalhadas pelo operador e o valor devido (horas × valor/hora vigente), exibindo o resultado no comprovante de fechamento, numa nova tela de Histórico de Turnos e no Scorecard.
 
