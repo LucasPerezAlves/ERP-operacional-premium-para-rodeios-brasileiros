@@ -13,37 +13,38 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.HtmlUtils;
 
 import com.arena.rodeio.service.AprovacaoTokenService;
-import com.arena.rodeio.service.PerfilFuncionarioService;
+import com.arena.rodeio.service.PerfilEventoService;
 
 /**
  * Endpoint público clicado pela gerência a partir do e-mail "Aprovar Peão".
  * A proteção é o token HMAC embutido no link — sem ele, nada é aprovado.
- * Responde uma página HTML simples (a gerência abre no navegador).
+ * A aprovação é POR EVENTO (Contextos Hierárquicos, fatia 1): o link
+ * identifica o perfilEventoId, não mais só o funcionário.
  */
 @RestController
 @RequestMapping("/api/auth")
 public class AprovacaoController {
 
-    private final PerfilFuncionarioService perfilService;
+    private final PerfilEventoService perfilEventoService;
     private final AprovacaoTokenService tokenService;
 
-    public AprovacaoController(PerfilFuncionarioService perfilService,
+    public AprovacaoController(PerfilEventoService perfilEventoService,
                                AprovacaoTokenService tokenService) {
-        this.perfilService = perfilService;
+        this.perfilEventoService = perfilEventoService;
         this.tokenService = tokenService;
     }
 
     @GetMapping(value = "/aprovar", produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<String> aprovar(@RequestParam UUID userId,
+    public ResponseEntity<String> aprovar(@RequestParam UUID perfilEventoId,
                                           @RequestParam String token) {
-        if (!tokenService.validarToken(userId, token)) {
+        if (!tokenService.validarToken(perfilEventoId, token)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(pagina("Link inválido",
                     "Este link de aprovação não é válido. Use o botão do e-mail original."));
         }
 
         try {
-            var perfil = perfilService.aprovar(userId);
+            var perfil = perfilEventoService.aprovar(perfilEventoId);
             var nome = perfil.nomeCompleto().isBlank() ? perfil.email() : perfil.nomeCompleto();
             return ResponseEntity.ok(
                 pagina("Porteira liberada!",

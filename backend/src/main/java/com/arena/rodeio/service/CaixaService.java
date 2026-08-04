@@ -22,32 +22,39 @@ import com.arena.rodeio.dto.SangriaResumoResponse;
 import com.arena.rodeio.model.Caixa;
 import com.arena.rodeio.model.FormaPagamento;
 import com.arena.rodeio.model.NivelAlertaNumerario;
-import com.arena.rodeio.model.PerfilFuncionario;
 import com.arena.rodeio.model.Sangria;
 import com.arena.rodeio.model.StatusCaixa;
 import com.arena.rodeio.repository.CaixaRepository;
-import com.arena.rodeio.repository.PerfilFuncionarioRepository;
 import com.arena.rodeio.repository.SangriaRepository;
 import com.arena.rodeio.repository.VendaRepository;
 
 @Service
 public class CaixaService {
 
+    /**
+     * Limiares TEMPORÁRIOS (Contextos Hierárquicos, fatia 1): os limites
+     * por operador migraram de PerfilFuncionario para PerfilEvento, mas
+     * Caixa ainda não carrega evento_id (isso é fatia 2 — "Caixa ganha
+     * evento_id"), então ainda não há como saber QUAL PerfilEvento de um
+     * operador vale para um caixa aberto. Até lá, todo mundo usa os mesmos
+     * limiares (idênticos aos defaults de coluna de antes). Decisão restrita
+     * do plano da fatia 1: não antecipar evento_id em Caixa.
+     */
+    private static final BigDecimal LIMITE_ATENCAO_PADRAO = new BigDecimal("5000.00");
+    private static final BigDecimal LIMITE_CRITICO_PADRAO = new BigDecimal("10000.00");
+
     private final CaixaRepository caixaRepository;
     private final VendaRepository vendaRepository;
     private final SangriaRepository sangriaRepository;
-    private final PerfilFuncionarioRepository perfilFuncionarioRepository;
     private final ValorHoraService valorHoraService;
 
     public CaixaService(CaixaRepository caixaRepository,
                         VendaRepository vendaRepository,
                         SangriaRepository sangriaRepository,
-                        PerfilFuncionarioRepository perfilFuncionarioRepository,
                         ValorHoraService valorHoraService) {
         this.caixaRepository = caixaRepository;
         this.vendaRepository = vendaRepository;
         this.sangriaRepository = sangriaRepository;
-        this.perfilFuncionarioRepository = perfilFuncionarioRepository;
         this.valorHoraService = valorHoraService;
     }
 
@@ -114,11 +121,10 @@ public class CaixaService {
      * (sobra/falta) fica registrada para sempre, mesmo que vendas futuras de
      * OUTRO caixa mudem os totais do operador.
      *
-     * Também grava o snapshot de jornada (regra de negócio nova, controle de
-     * jornada operacional): valor/hora resolvido AGORA (área do operador,
-     * senão global) multiplicado pelas horas do turno inteiro. Se não houver
-     * valor/hora configurado, o snapshot fica null — o fechamento NUNCA é
-     * bloqueado por isso.
+     * TEMPORÁRIO (fatia 1): a área do operador não é mais lida aqui (saiu
+     * de PerfilFuncionario); sem evento_id em Caixa ainda não há como
+     * resolver o PerfilEvento certo, então o valor/hora snapshot usa só o
+     * valor GLOBAL até a fatia 2 restaurar o override por área.
      */
     @Transactional
     public CaixaResponse fechar(UUID caixaId, FecharCaixaRequest request) {
@@ -134,10 +140,7 @@ public class CaixaService {
         var saldoEmEspecie = calcularSaldoEmEspecie(caixa);
         var valorFinal = request.valorFinalConfirmado().setScale(2, RoundingMode.HALF_EVEN);
 
-        var areaTrabalho = perfilFuncionarioRepository.findById(caixa.getOperadorId())
-            .map(PerfilFuncionario::getAreaTrabalho)
-            .orElse(null);
-        var valorHoraAplicado = valorHoraService.resolverValorHoraEfetivoAgora(areaTrabalho).orElse(null);
+        var valorHoraAplicado = valorHoraService.resolverValorHoraEfetivoAgora(null).orElse(null);
         var minutosTrabalhados = Duration.between(caixa.getDataAbertura(), Instant.now()).toMinutes();
         var valorTotalCalculado = valorHoraAplicado == null
             ? null
@@ -187,14 +190,14 @@ public class CaixaService {
 
     /**
      * Regra de negócio nº 2 (revisada): escala o alerta de numerário contra
-     * os limiares configuráveis por operador — nunca bloqueia venda, apenas
-     * informa a gerência para decidir a sangria (regra inegociável nº 7).
+     * limiares fixos temporários (ver comentário da constante no topo da
+     * classe) — nunca bloqueia venda, apenas informa a gerência para decidir
+     * a sangria (regra inegociável nº 7). operadorId mantido na assinatura
+     * (não usado agora) para a fatia 2 voltar a resolver o PerfilEvento
+     * certo assim que Caixa ganhar evento_id.
      */
     public NivelAlertaNumerario avaliarNivelAlerta(UUID operadorId, BigDecimal saldoEmEspecie) {
-        return perfilFuncionarioRepository.findById(operadorId)
-            .map(perfil -> NivelAlertaNumerario.avaliar(
-                saldoEmEspecie, perfil.getLimiteAtencao(), perfil.getLimiteCritico()))
-            .orElse(NivelAlertaNumerario.NORMAL);
+        return NivelAlertaNumerario.avaliar(saldoEmEspecie, LIMITE_ATENCAO_PADRAO, LIMITE_CRITICO_PADRAO);
     }
 
     /**

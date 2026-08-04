@@ -1,15 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import OperadorCard from "../components/equipe/OperadorCard";
 import FecharCaixaModal from "../components/equipe/FecharCaixaModal";
 import SangriaModal from "../components/equipe/SangriaModal";
 import EditarLimitesModal from "../components/equipe/EditarLimitesModal";
 import ValoresHoraModal from "../components/equipe/ValoresHoraModal";
+import AdicionarEquipeModal, {
+  type DadosAdicionarEquipe,
+} from "../components/equipe/AdicionarEquipeModal";
 import {
   useGerenciamentoEquipe,
   type DadosFechamento,
   type DadosLimites,
   type Operador,
 } from "../hooks/useGerenciamentoEquipe";
+import { useEventos } from "../hooks/useEventos";
 import { CifraoIcon, LivroCaixaIcon, SearchIcon } from "../components/icons";
 import Alerta from "../components/ui/Alerta";
 import Avatar from "../components/ui/Avatar";
@@ -20,7 +24,8 @@ import FiltroArea from "../components/ui/FiltroArea";
 import SeloNumerario from "../components/ui/SeloNumerario";
 import { formatarCentavos, reaisParaCentavos } from "../lib/moeda";
 import { formatarDuracao } from "../lib/tempo";
-import type { CaixaApi, SangriaApi } from "../lib/api";
+import { adicionarAEquipe, ApiError, type CaixaApi, type SangriaApi } from "../lib/api";
+import { tocarErro, tocarSucesso } from "../lib/sons";
 
 /**
  * Recolhimento Recomendado (Master Admin backlog, item 1 revisado): caixas
@@ -234,6 +239,15 @@ function ComprovanteSangria({
  * comprovante de divergência (regra inegociável nº 7).
  */
 export default function GerenciamentoEquipe() {
+  const { eventos, carregando: carregandoEventos } = useEventos();
+  const [eventoId, setEventoId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!eventoId && eventos.length > 0) {
+      setEventoId(eventos[0].id);
+    }
+  }, [eventos, eventoId]);
+
   const {
     operadores,
     totalOperadores,
@@ -252,7 +266,8 @@ export default function GerenciamentoEquipe() {
     handleRegistrarSangria,
     salvandoLimitesId,
     handleAtualizarLimites,
-  } = useGerenciamentoEquipe();
+    recarregar,
+  } = useGerenciamentoEquipe(eventoId);
 
   const [operadorParaFechar, setOperadorParaFechar] = useState<Operador | null>(null);
   const [comprovante, setComprovante] = useState<{ operador: Operador; caixa: CaixaApi } | null>(
@@ -265,6 +280,9 @@ export default function GerenciamentoEquipe() {
   } | null>(null);
   const [operadorParaLimites, setOperadorParaLimites] = useState<Operador | null>(null);
   const [mostrarValoresHora, setMostrarValoresHora] = useState(false);
+  const [mostrarAdicionarEquipe, setMostrarAdicionarEquipe] = useState(false);
+  const [adicionandoEquipe, setAdicionandoEquipe] = useState(false);
+  const [erroAdicionarEquipe, setErroAdicionarEquipe] = useState<string | null>(null);
 
   async function confirmarFechamento(dados: DadosFechamento) {
     if (!operadorParaFechar) return;
@@ -292,9 +310,28 @@ export default function GerenciamentoEquipe() {
     }
   }
 
+  async function confirmarAdicionarEquipe(dados: DadosAdicionarEquipe) {
+    if (!eventoId) return;
+    setAdicionandoEquipe(true);
+    setErroAdicionarEquipe(null);
+    try {
+      await adicionarAEquipe(eventoId, dados);
+      tocarSucesso();
+      setMostrarAdicionarEquipe(false);
+      await recarregar();
+    } catch (excecao) {
+      tocarErro();
+      setErroAdicionarEquipe(
+        excecao instanceof ApiError ? excecao.message : "Falha ao adicionar à equipe.",
+      );
+    } finally {
+      setAdicionandoEquipe(false);
+    }
+  }
+
   return (
     <>
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-2xl text-gold-300 md:text-3xl">Equipe do evento</h1>
         <div className="flex items-center gap-3">
           {!carregando && (
@@ -302,6 +339,27 @@ export default function GerenciamentoEquipe() {
               {operadores.length} de {totalOperadores} operador(es)
             </p>
           )}
+          <select
+            value={eventoId ?? ""}
+            onChange={(e) => setEventoId(e.target.value || null)}
+            disabled={carregandoEventos || eventos.length === 0}
+            className="rounded-lg border border-leather-500/50 bg-wood-900 px-3 py-2 text-sm text-leather-200 outline-none [color-scheme:dark]"
+          >
+            {eventos.length === 0 && <option value="">Nenhum evento cadastrado</option>}
+            {eventos.map((evento) => (
+              <option key={evento.id} value={evento.id}>
+                {evento.nome}
+              </option>
+            ))}
+          </select>
+          <Botao
+            variante="latao"
+            tamanho="sm"
+            disabled={!eventoId}
+            onClick={() => setMostrarAdicionarEquipe(true)}
+          >
+            Adicionar à Equipe
+          </Botao>
           <Botao variante="couro" tamanho="sm" onClick={() => setMostrarValoresHora(true)}>
             <CifraoIcon className="h-4 w-4" />
             Valores
@@ -312,6 +370,12 @@ export default function GerenciamentoEquipe() {
       {erro && (
         <Alerta tipo="erro" className="mt-4" onDispensar={limparErro}>
           {erro}
+        </Alerta>
+      )}
+
+      {erroAdicionarEquipe && (
+        <Alerta tipo="erro" className="mt-4" onDispensar={() => setErroAdicionarEquipe(null)}>
+          {erroAdicionarEquipe}
         </Alerta>
       )}
 
@@ -418,6 +482,14 @@ export default function GerenciamentoEquipe() {
 
       {mostrarValoresHora && (
         <ValoresHoraModal onFechar={() => setMostrarValoresHora(false)} />
+      )}
+
+      {mostrarAdicionarEquipe && (
+        <AdicionarEquipeModal
+          enviando={adicionandoEquipe}
+          onConfirmar={confirmarAdicionarEquipe}
+          onCancelar={() => setMostrarAdicionarEquipe(false)}
+        />
       )}
     </>
   );

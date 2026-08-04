@@ -28,26 +28,66 @@ export function rotaDoPerfil(perfilAcesso: PerfilAcesso): string {
   return perfilAcesso === "MASTER_ADMIN" ? "/admin-dashboard" : "/operador-dashboard";
 }
 
+type StatusAprovacaoEvento = "PENDENTE" | "APROVADO" | "REJEITADO";
+
+/**
+ * Aprovação de Gerência passa a ser por evento (Contextos Hierárquicos,
+ * fatia 1): sem nenhuma tela de seleção de evento ainda no login,
+ * "aprovado em pelo menos um evento" é o equivalente mais próximo do
+ * antigo gate global — quem nunca foi adicionado a nenhum evento cai em
+ * PENDENTE, igual ao comportamento de antes de existir qualquer evento.
+ */
+function agregarStatusAprovacao(
+  perfisEvento: Array<{ status_aprovacao: StatusAprovacaoEvento }>,
+): StatusAprovacaoEvento {
+  if (perfisEvento.some((perfil) => perfil.status_aprovacao === "APROVADO")) {
+    return "APROVADO";
+  }
+  if (perfisEvento.some((perfil) => perfil.status_aprovacao === "PENDENTE")) {
+    return "PENDENTE";
+  }
+  return perfisEvento.length > 0 ? "REJEITADO" : "PENDENTE";
+}
+
 async function buscarPerfil(
   userId: string,
   email: string,
 ): Promise<PerfilUsuario | null> {
-  const { data, error } = await getSupabase()
-    .from("perfis_funcionarios")
-    .select("nome_completo, status_aprovacao, perfil_acesso")
-    .eq("id", userId)
-    .single();
+  const supabase = getSupabase();
 
-  if (error || !data) {
+  const [identidade, perfisEvento] = await Promise.all([
+    supabase
+      .from("perfis_funcionarios")
+      .select("nome_completo, perfil_acesso")
+      .eq("id", userId)
+      .single(),
+    supabase
+      .from("perfis_evento")
+      .select("status_aprovacao")
+      .eq("funcionario_id", userId)
+      // Um perfil desativado (removido daquele evento) nunca deve
+      // continuar liberando acesso, mesmo com status_aprovacao=APROVADO.
+      .eq("ativo", true),
+  ]);
+
+  if (identidade.error || !identidade.data) {
     return null;
   }
+
+  const perfilAcesso = (identidade.data.perfil_acesso ?? "OPERADOR") as PerfilAcesso;
 
   return {
     id: userId,
     email,
-    nomeCompleto: data.nome_completo ?? "",
-    statusAprovacao: data.status_aprovacao,
-    perfilAcesso: (data.perfil_acesso ?? "OPERADOR") as PerfilAcesso,
+    nomeCompleto: identidade.data.nome_completo ?? "",
+    perfilAcesso,
+    // Perfis administrativos são autorizados pelo perfil_acesso global —
+    // não passam pelo gate de aprovação por evento (mesma regra do
+    // back-end em SupabaseJwtAuthenticationConverter).
+    statusAprovacao:
+      perfilAcesso === "MASTER_ADMIN"
+        ? "APROVADO"
+        : agregarStatusAprovacao(perfisEvento.data ?? []),
   };
 }
 

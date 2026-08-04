@@ -20,10 +20,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.arena.rodeio.dto.FecharCaixaRequest;
 import com.arena.rodeio.model.Caixa;
-import com.arena.rodeio.model.PerfilFuncionario;
 import com.arena.rodeio.model.Sangria;
 import com.arena.rodeio.repository.CaixaRepository;
-import com.arena.rodeio.repository.PerfilFuncionarioRepository;
 import com.arena.rodeio.repository.SangriaRepository;
 import com.arena.rodeio.repository.VendaRepository;
 
@@ -33,15 +31,13 @@ class CaixaServiceTest {
     @Mock private CaixaRepository caixaRepository;
     @Mock private VendaRepository vendaRepository;
     @Mock private SangriaRepository sangriaRepository;
-    @Mock private PerfilFuncionarioRepository perfilFuncionarioRepository;
     @Mock private ValorHoraService valorHoraService;
 
     private CaixaService service;
 
     @BeforeEach
     void setUp() {
-        service = new CaixaService(
-            caixaRepository, vendaRepository, sangriaRepository, perfilFuncionarioRepository, valorHoraService);
+        service = new CaixaService(caixaRepository, vendaRepository, sangriaRepository, valorHoraService);
     }
 
     @Test
@@ -57,16 +53,10 @@ class CaixaServiceTest {
         when(vendaRepository.somarPorCaixaEFormaPagamento(any(), any())).thenReturn(BigDecimal.ZERO);
         when(sangriaRepository.somarPorCaixa(any())).thenReturn(BigDecimal.ZERO);
 
-        var perfil = mock(PerfilFuncionario.class);
-        when(perfil.getAreaTrabalho()).thenReturn("Portaria");
-        // avaliarNivelAlerta() compara saldoEmEspecie com estes limiares via
-        // BigDecimal.compareTo — sem stub, o mock devolve null e explode com
-        // NullPointerException. Valores altos aqui só para não disparar
-        // ATENCAO/CRITICO (irrelevante para o que este teste verifica).
-        when(perfil.getLimiteAtencao()).thenReturn(new BigDecimal("500.00"));
-        when(perfil.getLimiteCritico()).thenReturn(new BigDecimal("1000.00"));
-        when(perfilFuncionarioRepository.findById(operadorId)).thenReturn(Optional.of(perfil));
-        when(valorHoraService.resolverValorHoraEfetivoAgora("Portaria"))
+        // TEMPORÁRIO (Contextos Hierárquicos, fatia 1): a área do operador
+        // não é mais lida de PerfilFuncionario — sem evento_id em Caixa
+        // ainda, o snapshot de valor/hora resolve só o valor GLOBAL (null).
+        when(valorHoraService.resolverValorHoraEfetivoAgora(null))
             .thenReturn(Optional.of(new BigDecimal("20.00")));
 
         service.fechar(caixa.getId(), new FecharCaixaRequest(new BigDecimal("150.00"), "Fim de turno"));
@@ -93,12 +83,7 @@ class CaixaServiceTest {
         when(vendaRepository.somarPorCaixaEFormaPagamento(any(), any())).thenReturn(BigDecimal.ZERO);
         when(sangriaRepository.somarPorCaixa(any())).thenReturn(BigDecimal.ZERO);
 
-        var perfil = mock(PerfilFuncionario.class);
-        when(perfil.getAreaTrabalho()).thenReturn("Portaria");
-        when(perfil.getLimiteAtencao()).thenReturn(new BigDecimal("500.00"));
-        when(perfil.getLimiteCritico()).thenReturn(new BigDecimal("1000.00"));
-        when(perfilFuncionarioRepository.findById(operadorId)).thenReturn(Optional.of(perfil));
-        when(valorHoraService.resolverValorHoraEfetivoAgora("Portaria")).thenReturn(Optional.empty());
+        when(valorHoraService.resolverValorHoraEfetivoAgora(null)).thenReturn(Optional.empty());
 
         service.fechar(caixa.getId(), new FecharCaixaRequest(new BigDecimal("150.00"), "Fim de turno"));
 
@@ -107,6 +92,18 @@ class CaixaServiceTest {
             org.mockito.ArgumentMatchers.eq("Fim de turno"),
             org.mockito.ArgumentMatchers.isNull(),
             org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void avaliarNivelAlerta_usaLimiaresPadraoTemporarios() {
+        // TEMPORÁRIO (fatia 1): sem PerfilEvento acessível a partir de
+        // Caixa ainda, os limiares são fixos (5000/10000) para todo mundo.
+        assertThat(service.avaliarNivelAlerta(UUID.randomUUID(), new BigDecimal("4999.99")).name())
+            .isEqualTo("NORMAL");
+        assertThat(service.avaliarNivelAlerta(UUID.randomUUID(), new BigDecimal("5000.00")).name())
+            .isEqualTo("ATENCAO");
+        assertThat(service.avaliarNivelAlerta(UUID.randomUUID(), new BigDecimal("10000.00")).name())
+            .isEqualTo("CRITICO");
     }
 
     @Test

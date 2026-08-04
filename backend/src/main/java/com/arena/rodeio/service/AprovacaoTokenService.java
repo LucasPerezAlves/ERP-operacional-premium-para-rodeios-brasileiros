@@ -14,9 +14,11 @@ import org.springframework.stereotype.Service;
 
 /**
  * O link "Aprovar Peão" do e-mail é público (a gerência clica sem estar
- * logada), então ele carrega um token HMAC-SHA256 do userId assinado com um
- * segredo do servidor. Sem o token correto, o endpoint de aprovação recusa —
- * impede que qualquer pessoa com um UUID aprove cadastros.
+ * logada), então ele carrega um token HMAC-SHA256 do perfilEventoId
+ * assinado com um segredo do servidor. Sem o token correto, o endpoint de
+ * aprovação recusa. A aprovação é por par (funcionário, evento) —
+ * Contextos Hierárquicos, fatia 1 — por isso o token identifica o
+ * perfilEventoId, não mais só o funcionário.
  */
 @Service
 public class AprovacaoTokenService {
@@ -29,11 +31,11 @@ public class AprovacaoTokenService {
         this.segredo = segredo;
     }
 
-    public String gerarToken(UUID userId) {
+    public String gerarToken(UUID perfilEventoId) {
         try {
             var mac = Mac.getInstance(ALGORITMO);
             mac.init(new SecretKeySpec(segredo.getBytes(StandardCharsets.UTF_8), ALGORITMO));
-            byte[] assinatura = mac.doFinal(userId.toString().getBytes(StandardCharsets.UTF_8));
+            byte[] assinatura = mac.doFinal(perfilEventoId.toString().getBytes(StandardCharsets.UTF_8));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(assinatura);
         } catch (GeneralSecurityException exception) {
             throw new IllegalStateException("Falha ao gerar token de aprovação", exception);
@@ -41,8 +43,8 @@ public class AprovacaoTokenService {
     }
 
     /** Comparação em tempo constante para evitar timing attacks. */
-    public boolean validarToken(UUID userId, String token) {
-        byte[] esperado = gerarToken(userId).getBytes(StandardCharsets.UTF_8);
+    public boolean validarToken(UUID perfilEventoId, String token) {
+        byte[] esperado = gerarToken(perfilEventoId).getBytes(StandardCharsets.UTF_8);
         byte[] recebido = token.getBytes(StandardCharsets.UTF_8);
         return MessageDigest.isEqual(esperado, recebido);
     }

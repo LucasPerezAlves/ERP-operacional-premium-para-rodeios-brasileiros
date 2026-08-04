@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import {
   abrirCaixaParaOperador,
   listarCaixasAbertos,
-  listarFuncionarios,
+  listarEquipeResumo,
   ApiError,
-  type FuncionarioApi,
+  type EquipeResumoApi,
 } from "../lib/api";
 import { reaisParaCentavos } from "../lib/moeda";
 import { tocarErro, tocarSucesso } from "../lib/sons";
@@ -35,8 +35,8 @@ export function useAdminAbrirCaixa() {
     setCarregando(true);
     setErro(null);
     try {
-      const [funcionarios, caixasAbertos] = await Promise.all([
-        listarFuncionarios(),
+      const [equipe, caixasAbertos] = await Promise.all([
+        listarEquipeResumo(),
         listarCaixasAbertos(),
       ]);
 
@@ -45,15 +45,15 @@ export function useAdminAbrirCaixa() {
       );
 
       setOperadores(
-        funcionarios
+        equipe
           .filter(
-            (f: FuncionarioApi) =>
+            (f: EquipeResumoApi) =>
               f.perfilAcesso === "OPERADOR" && f.statusAprovacao === "APROVADO" && f.ativo,
           )
           .map((f) => {
-            const caixa = caixaPorOperador.get(f.id);
+            const caixa = caixaPorOperador.get(f.funcionarioId);
             return {
-              id: f.id,
+              id: f.funcionarioId,
               nomeCompleto: f.nomeCompleto,
               email: f.email,
               areaTrabalho: f.areaTrabalho,
