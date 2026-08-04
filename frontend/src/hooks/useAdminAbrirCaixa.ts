@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import {
   abrirCaixaParaOperador,
   listarCaixasAbertos,
-  listarEquipeResumo,
+  listarEquipeDoEvento,
   ApiError,
-  type EquipeResumoApi,
+  type PerfilEventoApi,
 } from "../lib/api";
 import { reaisParaCentavos } from "../lib/moeda";
 import { tocarErro, tocarSucesso } from "../lib/sons";
@@ -25,18 +25,24 @@ export interface OperadorParaAbertura {
  * é selecionável, em vez de descobrir no erro 409) e abre o caixa PARA o
  * escolhido (regra inegociável nº 7).
  */
-export function useAdminAbrirCaixa() {
+export function useAdminAbrirCaixa(eventoId: string | null) {
   const [operadores, setOperadores] = useState<OperadorParaAbertura[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   const carregarOperadores = useCallback(async () => {
+    if (!eventoId) {
+      setOperadores([]);
+      setCarregando(false);
+      return;
+    }
+
     setCarregando(true);
     setErro(null);
     try {
       const [equipe, caixasAbertos] = await Promise.all([
-        listarEquipeResumo(),
+        listarEquipeDoEvento(eventoId),
         listarCaixasAbertos(),
       ]);
 
@@ -47,17 +53,17 @@ export function useAdminAbrirCaixa() {
       setOperadores(
         equipe
           .filter(
-            (f: EquipeResumoApi) =>
-              f.perfilAcesso === "OPERADOR" && f.statusAprovacao === "APROVADO" && f.ativo,
+            (p: PerfilEventoApi) =>
+              p.perfilAcesso === "OPERADOR" && p.statusAprovacao === "APROVADO" && p.ativo,
           )
-          .map((f) => {
-            const caixa = caixaPorOperador.get(f.funcionarioId);
+          .map((p) => {
+            const caixa = caixaPorOperador.get(p.funcionarioId);
             return {
-              id: f.funcionarioId,
-              nomeCompleto: f.nomeCompleto,
-              email: f.email,
-              areaTrabalho: f.areaTrabalho,
-              fotoUrl: f.fotoUrl,
+              id: p.funcionarioId,
+              nomeCompleto: p.nomeCompleto,
+              email: p.email,
+              areaTrabalho: p.areaTrabalho,
+              fotoUrl: p.fotoUrl,
               caixaAbertoCentavos: caixa ? reaisParaCentavos(caixa.saldoEmEspecie) : null,
             };
           }),
@@ -67,7 +73,7 @@ export function useAdminAbrirCaixa() {
     } finally {
       setCarregando(false);
     }
-  }, []);
+  }, [eventoId]);
 
   useEffect(() => {
     carregarOperadores();
@@ -75,10 +81,12 @@ export function useAdminAbrirCaixa() {
 
   const abrirCaixa = useCallback(
     async (operadorId: string, saldoInicialCentavos: number): Promise<boolean> => {
+      if (!eventoId) return false;
+
       setEnviando(true);
       setErro(null);
       try {
-        await abrirCaixaParaOperador(operadorId, saldoInicialCentavos);
+        await abrirCaixaParaOperador(eventoId, operadorId, saldoInicialCentavos);
         tocarSucesso();
         return true;
       } catch (excecao) {
@@ -89,7 +97,7 @@ export function useAdminAbrirCaixa() {
         setEnviando(false);
       }
     },
-    [],
+    [eventoId],
   );
 
   return {
