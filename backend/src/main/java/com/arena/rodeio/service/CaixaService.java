@@ -4,8 +4,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -27,6 +29,7 @@ import com.arena.rodeio.model.PerfilEvento;
 import com.arena.rodeio.model.Sangria;
 import com.arena.rodeio.model.StatusAprovacao;
 import com.arena.rodeio.model.StatusCaixa;
+import com.arena.rodeio.model.StatusEvento;
 import com.arena.rodeio.repository.CaixaRepository;
 import com.arena.rodeio.repository.EventoRepository;
 import com.arena.rodeio.repository.PerfilEventoRepository;
@@ -37,14 +40,27 @@ import com.arena.rodeio.repository.VendaRepository;
 public class CaixaService {
 
     /**
-     * Fallback dos limiares de numerário: usado quando o operador não tem
-     * (ou não tem mais) PerfilEvento no evento do caixa — ex.: foi removido
-     * da equipe com o turno ainda aberto. Um caixa em andamento nunca pode
-     * quebrar por causa de uma mudança de equipe. São os mesmos valores dos
-     * defaults de coluna de perfis_evento.
+     * Fallback dos limiares de numerário: usado quando não existe NENHUM
+     * PerfilEvento para o par (eventoId, operadorId) do caixa — ex.: dado
+     * legado de antes desta tabela existir, ou uma remoção manual da linha
+     * no banco. Não cobre "operador desativado da equipe": PerfilEventoService
+     * .desativar() só marca ativo=false, a linha continua existindo e
+     * avaliarNivelAlerta não filtra por ativo — então o desativado continua
+     * com os limiares reais dele, que é o comportamento correto (o caixa
+     * já aberto não pode quebrar por uma mudança de equipe no meio do turno).
+     * São os mesmos valores dos defaults de coluna de perfis_evento.
      */
     private static final BigDecimal LIMITE_ATENCAO_PADRAO = new BigDecimal("5000.00");
     private static final BigDecimal LIMITE_CRITICO_PADRAO = new BigDecimal("10000.00");
+
+    /**
+     * Status de Evento em que "Abrir Caixa" deixa de fazer sentido: o
+     * Centro de Operações de um evento nesses estados é somente-leitura
+     * (ver CLAUDE.md § Histórico de Eventos) — RASCUNHO, PUBLICADO e
+     * EM_ANDAMENTO continuam liberados.
+     */
+    private static final Set<StatusEvento> STATUS_EVENTO_BLOQUEIAM_ABERTURA =
+        EnumSet.of(StatusEvento.ENCERRADO, StatusEvento.CANCELADO, StatusEvento.ARQUIVADO);
 
     private final CaixaRepository caixaRepository;
     private final VendaRepository vendaRepository;
@@ -80,8 +96,15 @@ public class CaixaService {
     public CaixaResponse abrir(UUID adminId, UUID eventoId, AberturaCaixaRequest request) {
         var operadorId = request.operadorId();
 
-        if (!eventoRepository.existsById(eventoId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Evento não encontrado.");
+        var evento = eventoRepository.findById(eventoId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Evento não encontrado."));
+
+        // Centro de Operações de evento ENCERRADO/CANCELADO/ARQUIVADO é
+        // somente-leitura (ver CLAUDE.md § Histórico de Eventos) — nunca
+        // "Abrir Caixa". RASCUNHO/PUBLICADO/EM_ANDAMENTO continuam liberados.
+        if (STATUS_EVENTO_BLOQUEIAM_ABERTURA.contains(evento.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Não é possível abrir caixa num evento %s.".formatted(evento.getStatus()));
         }
 
         // Regra inegociável nº 5 aplicada ao caixa: sem isto seria possível
@@ -235,7 +258,12 @@ public class CaixaService {
         return avaliarComPerfil(perfilEvento, saldoEmEspecie);
     }
 
-    /** Perfil nulo (operador removido da equipe) cai nos limiares de fallback. */
+    /**
+     * Perfil nulo (nenhum PerfilEvento para este par evento/operador — ver
+     * comentário dos limiares padrão acima) cai nos limiares de fallback.
+     * Um operador desativado (ativo=false) NÃO cai aqui: a linha continua
+     * existindo e é encontrada normalmente, com os limiares reais dele.
+     */
     private NivelAlertaNumerario avaliarComPerfil(PerfilEvento perfilEvento, BigDecimal saldoEmEspecie) {
         var atencao = perfilEvento == null ? LIMITE_ATENCAO_PADRAO : perfilEvento.getLimiteAtencao();
         var critico = perfilEvento == null ? LIMITE_CRITICO_PADRAO : perfilEvento.getLimiteCritico();

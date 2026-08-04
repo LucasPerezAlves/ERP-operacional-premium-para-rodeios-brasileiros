@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Converte erros de validação Bean Validation em um mapa campo → mensagem
@@ -28,5 +29,25 @@ public class GlobalExceptionHandler {
             "status", HttpStatus.BAD_REQUEST.value(),
             "mensagem", "Dados inválidos. Corrija os campos destacados.",
             "campos", campos));
+    }
+
+    /**
+     * Expõe ao cliente o motivo das ResponseStatusException — que são
+     * escritas à mão em pt-BR para o usuário final. Sem isto o front cai
+     * numa mensagem genérica por status e a gerência não descobre, por
+     * exemplo, em qual evento o operador já tem caixa aberto.
+     *
+     * Só o getReason() é exposto, nunca a mensagem de uma exceção não
+     * tratada — por isso este handler em vez de server.error.include-message.
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleResponseStatus(ResponseStatusException exception) {
+        var mensagem = exception.getReason() == null
+            ? "Não foi possível concluir a operação."
+            : exception.getReason();
+
+        return ResponseEntity.status(exception.getStatusCode()).body(Map.of(
+            "status", exception.getStatusCode().value(),
+            "mensagem", mensagem));
     }
 }
