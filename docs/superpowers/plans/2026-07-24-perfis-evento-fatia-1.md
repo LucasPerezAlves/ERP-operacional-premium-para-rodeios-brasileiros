@@ -1,6 +1,7 @@
 # Perfis por Evento (Contextos Hierárquicos — Fatia 1) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Plano de execução task a task. Cada task termina numa entrega testável e
+> num commit próprio; os passos usam checkbox (`- [ ]`) para acompanhamento.
 
 **Goal:** Separar a identidade global do funcionário (`perfis_funcionarios`) do seu perfil operacional por evento (`perfis_evento`) — cargo, área de trabalho, aprovação da gerência e limiares de numerário deixam de ser compartilhados entre eventos.
 
@@ -12,8 +13,7 @@
 
 - Dinheiro é sempre `java.math.BigDecimal`, scale 2, `RoundingMode.HALF_EVEN` — nunca `double`/`float` (CLAUDE.md, regra inegociável nº 1).
 - Textos de UI e mensagens de erro em pt-BR.
-- **Todo código Java (`backend/src/**/*.java`) é entregue como snippet para o usuário digitar à mão — nunca usar Edit/Write nesses arquivos.** Migrações SQL (`backend/db/*.sql`) podem ser escritas diretamente (não são `.java`), mas o usuário quem as executa manualmente no Supabase SQL Editor. O front-end (`frontend/src/**`) é implementado diretamente.
-- Nenhuma menção a "Co-Authored-By"/"Generated with" em commits.
+- Migrações SQL (`backend/db/*.sql`) são versionadas no repo, mas executadas manualmente no SQL Editor do Supabase — não há ferramenta de migration automática no projeto.
 - `perfil_acesso` (RBAC) permanece global nesta fatia — não tocar em `SupabaseJwtAuthenticationConverter`/`SecurityConfig` além do já existente.
 - `Caixa` não ganha `evento_id` nesta fatia (decisão confirmada — ver spec).
 - Sem backfill de dados de `cargo`/`status_aprovacao`/`area_trabalho`/limites — ambiente de teste, tudo recriado do zero pós-migração.
