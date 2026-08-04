@@ -5,6 +5,7 @@ backend/target/
 # Node / Vite (frontend)
 frontend/node_modules/
 frontend/dist/
+frontend/tsconfig.tsbuildinfo
 
 # Segredos
 .env
@@ -16,6 +17,13 @@ backend/run-local.sh
 
 # Brainstorming (companheiro visual, sessões locais)
 .superpowers/
+
+# Ferramentas locais de desenvolvimento — instaladas por máquina, não fazem
+# parte do projeto: variam por dev e sujam o diff sem agregar nada ao código.
+.claude/
+.agents/
+skills-lock.json
+.mcp.json
 
 # IDE / SO
 .idea/
