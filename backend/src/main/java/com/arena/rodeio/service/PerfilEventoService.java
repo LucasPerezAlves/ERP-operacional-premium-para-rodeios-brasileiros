@@ -16,6 +16,7 @@ import com.arena.rodeio.dto.AdicionarEquipeRequest;
 import com.arena.rodeio.dto.EquipeResumoResponse;
 import com.arena.rodeio.dto.PerfilEventoRequest;
 import com.arena.rodeio.dto.PerfilEventoResponse;
+import com.arena.rodeio.model.PerfilAcesso;
 import com.arena.rodeio.model.PerfilEvento;
 import com.arena.rodeio.model.PerfilFuncionario;
 import com.arena.rodeio.model.StatusAprovacao;
@@ -124,9 +125,21 @@ public class PerfilEventoService {
                     identidade.getPerfilAcesso(),
                     identidade.isAtivo(),
                     areaRepresentativa,
-                    agregarStatusAprovacao(perfis));
+                    resolverStatusAprovacao(identidade, perfis));
             })
             .toList();
+    }
+
+    /**
+     * Perfis administrativos são autorizados pelo `perfil_acesso` global,
+     * não por aprovação em evento (mesma regra do
+     * SupabaseJwtAuthenticationConverter — os dois precisam concordar).
+     */
+    private StatusAprovacao resolverStatusAprovacao(PerfilFuncionario identidade, List<PerfilEvento> perfis) {
+        if (identidade.getPerfilAcesso() == PerfilAcesso.MASTER_ADMIN) {
+            return StatusAprovacao.APROVADO;
+        }
+        return agregarStatusAprovacao(perfis);
     }
 
     /**

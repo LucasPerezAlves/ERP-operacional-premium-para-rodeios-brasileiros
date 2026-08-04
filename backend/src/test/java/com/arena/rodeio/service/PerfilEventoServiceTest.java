@@ -207,6 +207,28 @@ class PerfilEventoServiceTest {
     }
 
     @Test
+    void listarResumoGlobal_masterAdminSemPerfilEventoContaComoAprovado() {
+        // Deadlock de bootstrap: num banco zerado o admin não tem (nem pode
+        // ter) perfil_evento nenhum — quem cadastra e aprova peão é ele.
+        // Perfis administrativos são autorizados pelo perfil_acesso global.
+        var adminId = UUID.randomUUID();
+        var admin = criarIdentidadeViaReflexao(adminId);
+        try {
+            setCampo(admin, "perfilAcesso", PerfilAcesso.MASTER_ADMIN);
+        } catch (ReflectiveOperationException excecao) {
+            throw new IllegalStateException(excecao);
+        }
+
+        when(repository.findAll()).thenReturn(List.of());
+        when(perfilFuncionarioRepository.findAll()).thenReturn(List.of(admin));
+
+        var resultado = service.listarResumoGlobal();
+
+        assertThat(resultado).hasSize(1);
+        assertThat(resultado.get(0).statusAprovacao()).isEqualTo(StatusAprovacao.APROVADO);
+    }
+
+    @Test
     void listarResumoGlobal_semNenhumPerfilEventoCaiEmPendente() {
         var funcionarioId = UUID.randomUUID();
         when(repository.findAll()).thenReturn(List.of());

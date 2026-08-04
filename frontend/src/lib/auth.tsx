@@ -74,12 +74,20 @@ async function buscarPerfil(
     return null;
   }
 
+  const perfilAcesso = (identidade.data.perfil_acesso ?? "OPERADOR") as PerfilAcesso;
+
   return {
     id: userId,
     email,
     nomeCompleto: identidade.data.nome_completo ?? "",
-    perfilAcesso: (identidade.data.perfil_acesso ?? "OPERADOR") as PerfilAcesso,
-    statusAprovacao: agregarStatusAprovacao(perfisEvento.data ?? []),
+    perfilAcesso,
+    // Perfis administrativos são autorizados pelo perfil_acesso global —
+    // não passam pelo gate de aprovação por evento (mesma regra do
+    // back-end em SupabaseJwtAuthenticationConverter).
+    statusAprovacao:
+      perfilAcesso === "MASTER_ADMIN"
+        ? "APROVADO"
+        : agregarStatusAprovacao(perfisEvento.data ?? []),
   };
 }
 
