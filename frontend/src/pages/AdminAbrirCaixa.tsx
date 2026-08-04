@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import AberturaCaixa from "../components/pdv/AberturaCaixa";
 import { useAdminAbrirCaixa, type OperadorParaAbertura } from "../hooks/useAdminAbrirCaixa";
+import { useEventos } from "../hooks/useEventos";
 import { SetaEsquerdaIcon } from "../components/icons";
 import Alerta from "../components/ui/Alerta";
 import Avatar from "../components/ui/Avatar";
@@ -20,8 +21,17 @@ type Etapa =
  * com a ferradura acesa e não é selecionável — e define o troco inicial.
  */
 export default function AdminAbrirCaixa() {
+  const { eventos, carregando: carregandoEventos } = useEventos();
+  const [eventoId, setEventoId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!eventoId && eventos.length > 0) {
+      setEventoId(eventos[0].id);
+    }
+  }, [eventos, eventoId]);
+
   const { operadores, carregando, enviando, erro, limparErro, recarregar, abrirCaixa } =
-    useAdminAbrirCaixa();
+    useAdminAbrirCaixa(eventoId);
   const [etapa, setEtapa] = useState<Etapa>({ nome: "selecionar" });
 
   async function confirmarAbertura(operador: OperadorParaAbertura, saldoInicialCentavos: number) {
@@ -36,6 +46,26 @@ export default function AdminAbrirCaixa() {
       <h1 className="mb-6 font-display text-2xl text-gold-300 md:text-3xl">
         Abrir Caixa
       </h1>
+
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <label htmlFor="abrir-caixa-evento" className="text-sm text-leather-300">
+          Evento:
+        </label>
+        <select
+          id="abrir-caixa-evento"
+          value={eventoId ?? ""}
+          onChange={(e) => setEventoId(e.target.value || null)}
+          disabled={carregandoEventos || eventos.length === 0}
+          className="rounded-lg border border-leather-500/50 bg-wood-900 px-3 py-2 text-sm text-leather-200 outline-none [color-scheme:dark]"
+        >
+          {eventos.length === 0 && <option value="">Nenhum evento cadastrado</option>}
+          {eventos.map((evento) => (
+            <option key={evento.id} value={evento.id}>
+              {evento.nome}
+            </option>
+          ))}
+        </select>
+      </div>
 
       {erro && (
         <Alerta tipo="erro" className="mb-6" onDispensar={limparErro}>

@@ -185,12 +185,13 @@ async function request<T>(
 // Endpoints do Módulo 2 (valores em centavos na assinatura; reais no fio)
 // ---------------------------------------------------------------------------
 
-/** Exclusivo do Admin: abre um caixa PARA o operador escolhido. */
+/** Exclusivo do Admin: abre um caixa PARA o operador escolhido, dentro de um evento. */
 export function abrirCaixaParaOperador(
+  eventoId: string,
   operadorId: string,
   saldoInicialCentavos: number,
 ): Promise<CaixaApi> {
-  return request<CaixaApi>("/api/caixas/abrir", "POST", {
+  return request<CaixaApi>(`/api/eventos/${eventoId}/caixas/abrir`, "POST", {
     operadorId,
     saldoInicial: centavosParaReais(saldoInicialCentavos),
   }) as Promise<CaixaApi>;
