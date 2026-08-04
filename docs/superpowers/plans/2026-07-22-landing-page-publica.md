@@ -1,6 +1,7 @@
 # Landing Page Pública Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Plano de execução task a task. Cada task termina numa entrega testável e
+> num commit próprio; os passos usam checkbox (`- [ ]`) para acompanhamento.
 
 **Goal:** Construir a Landing Page pública da Velho Promoções (`/`), com hero, lista de eventos publicados, seção institucional e página de detalhe por evento, consumindo um novo endpoint público de leitura sobre a entidade `Evento` já existente.
 
