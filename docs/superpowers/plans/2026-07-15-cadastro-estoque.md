@@ -1,6 +1,7 @@
 # Cadastro de Estoque Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Plano de execução task a task. Cada task termina numa entrega testável e
+> num commit próprio; os passos usam checkbox (`- [ ]`) para acompanhamento.
 
 **Goal:** Admin cadastra, edita e desativa produtos do estoque (nome, categoria, quantidade, valor de venda, valor de custo) — peça 1 de 6 do Módulo 3 do roadmap, sem nenhuma integração com Combo-Click, Carga de Pista/Bar ou Centro de Operações ainda.
 

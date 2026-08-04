@@ -1,6 +1,7 @@
 # Centro de Operações do Evento Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> Plano de execução task a task. Cada task termina numa entrega testável e
+> num commit próprio; os passos usam checkbox (`- [ ]`) para acompanhamento.
 
 **Goal:** Substituir o grid de cards de navegação da landing do Admin (`/admin-dashboard`) por um "Centro de Operações do Evento" — KPIs, painéis e feed de atividade, tudo com dados reais já existentes (+ um endpoint novo mínimo de sangrias), sem gráfico, sem navegação estrutural (que já é 100% da Sidebar).
 

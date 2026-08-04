@@ -2,17 +2,62 @@
 
 O **Controle da Arena** é a plataforma completa de gestão de eventos da
 **Velho Promoções** — não mais só o back-office interno de um rodeio. A
-plataforma é composta por duas grandes áreas, que compartilham o mesmo
+plataforma é composta por quatro grandes áreas, que compartilham o mesmo
 domínio e nunca duplicam cadastro entre si:
 
 - **Área Pública** — Landing Page institucional, divulgação de eventos,
-  vitrine somente-leitura sobre os eventos publicados pelo Admin.
-- **Área Operacional** — tudo que já existia: Administração, Operadores,
-  Financeiro, Caixa, Sangrias, Jornada, Catálogo Operacional, Scorecards,
-  SOS e Analytics futuros.
+  vitrine somente-leitura sobre os eventos publicados pelo Admin, compra
+  de ingressos (futuro).
+- **Gestão de Eventos** — Nível 1→2 da "Arquitetura de Contextos
+  Hierárquicos" abaixo: o painel onde o Master Admin cadastra, publica e
+  seleciona qual evento vai administrar, antes de entrar na operação
+  daquele evento especificamente.
+- **Operação do Evento** — o Centro de Operações (Nível 3): Financeiro,
+  Caixas, Sangrias, Equipe, Histórico, Scorecards, Catálogo Operacional,
+  SOS — tudo escopado ao evento selecionado.
+- **Inteligência e Analytics** — Relatórios, Indicadores, Dashboards,
+  Assistente Inteligente, Previsões (todos futuros — ver Roadmap).
 
 O núcleo funcional segue sendo o mesmo: bilheteria, bares, caixas, sangrias
-e prestação de contas em tempo real, operando em ambiente de rede instável.
+e prestação de contas em tempo real.
+
+> **Decisão confirmada:** o local do evento sempre tem internet estável —
+> a plataforma não precisa (e não deve) investir em arquitetura
+> offline-first. Ver Regra de Negócio nº 1 (removida) e o Roadmap.
+
+## Arquitetura de Contextos Hierárquicos (princípio estrutural)
+
+Toda a plataforma é organizada em **três níveis de contexto**, e toda
+funcionalidade nova deve responder a uma destas perguntas antes de ser
+implementada — nunca misturar responsabilidades entre elas:
+
+```
+NÍVEL 1 — EMPRESA (Velho Promoções)
+    Landing Page · Catálogo Operacional · Usuários/Permissões ·
+    Configurações globais (ex.: ConfiguracaoValorHora) · Estatísticas gerais
+    │
+    ▼ Workspace de Eventos (lista, cria, seleciona um evento)
+NÍVEL 2 — EVENTO (ex.: Rodeio Lages 2027)
+    Dados próprios e isolados: banner, datas, local, Equipe do evento,
+    Financeiro, Estoque alocado, Histórico, KPIs
+    │
+    ▼ "Administrar Evento" (troca de contexto)
+NÍVEL 3 — CENTRO DE OPERAÇÕES (do evento selecionado)
+    Financeiro · Caixa · Equipe · PDV · Histórico · Scorecard · SOS ·
+    Estoque · Relatórios · Analytics — tudo aqui pertence exclusivamente
+    ao evento atualmente selecionado, nunca a outro
+```
+
+Nenhum dado operacional é compartilhado entre eventos. Isso inclui a
+**Equipe**: ao contrário de uma decisão anterior (já revertida), o perfil
+operacional do funcionário — área de trabalho, cargo, limites de
+numerário, aprovação da gerência — passa a ser **por evento**, não mais
+uma entidade global reaproveitada. Ver "Entidade Central: Evento" e a
+regra inegociável nº 5 abaixo para o desenho exato dessa separação.
+
+O que continua em **Nível 1 (Empresa)**, sem exceção: Landing Page,
+Catálogo Operacional (ver seção própria) e `ConfiguracaoValorHora`
+(política de RH, não do evento) — nenhum desses três duplica por evento.
 
 ## Visão de Produto e Arquitetura de Rotas
 
@@ -23,7 +68,9 @@ Fluxo de navegação oficial:
    ↓ "Entrar"
 /auth            → Login/Cadastro (tela preservada, só muda de rota)
    ↓ (RBAC resolve o perfil)
-/admin-dashboard      → Área Operacional do Admin
+/admin-dashboard      → Workspace de Eventos do Admin (Nível 1 — Empresa)
+   ↓ "Administrar Evento"
+/admin-dashboard/eventos/:eventoId/*  → Centro de Operações daquele evento (Nível 3)
 /operador-dashboard   → Área Operacional do Operador
 ```
 
@@ -33,6 +80,12 @@ Fluxo de navegação oficial:
 - A Landing **não tem lógica própria de eventos** — consome exclusivamente
   eventos com `status = PUBLICADO`, cadastrados pelo Admin. Ver "Entidade
   Central: Evento" abaixo.
+- **`/admin-dashboard/eventos/:eventoId/*` é arquitetura-alvo, ainda não
+  implementada.** Hoje `/admin-dashboard/*` ainda é um espaço operacional
+  único e global (sem seletor de evento) — é exatamente o que o roadmap
+  revisado (ver "Roadmap de Módulos") existe para corrigir. Toda rota
+  operacional nova (Caixa, Equipe, Scorecard, Histórico, SOS, Estoque)
+  deve nascer já aninhada sob `:eventoId`, nunca mais como rota global.
 - **Assets oficiais de marca:** a pasta `images/` na raiz do repositório
   contém os materiais oficiais da Velho Promoções (logo, banner de
   divulgação, foto de evento de demonstração). Toda implementação de Landing
@@ -52,10 +105,37 @@ duplicidade.
 transitivamente pela cadeia `Evento → Caixa → Venda/Sangria`. Não adicionar
 `evento_id` em `Venda`/`Sangria`/tabelas derivadas — seria redundante.
 
-**Entidades persistentes entre eventos (não duplicam por evento):**
-`PerfilFuncionario` (funcionário existe uma vez, trabalha em N eventos),
-o Catálogo Operacional (reutilizável entre eventos por design — ver seção
-própria) e `ConfiguracaoValorHora` (política de RH, não do evento).
+**`PerfilFuncionario` deixa de ser persistente/compartilhado entre eventos
+(decisão revertida).** Equipe é Nível 2/3 (ver "Arquitetura de Contextos
+Hierárquicos") — nenhum dado operacional do funcionário é reaproveitado
+entre eventos. O desenho passa a separar duas coisas que hoje estão
+misturadas numa tabela só:
+- **Identidade global** (Nível 1, ligada a `auth.users` — nunca muda por
+  evento): `sub` do JWT, nome completo, e-mail, foto. Existe uma vez por
+  pessoa, para sempre.
+- **Perfil operacional por evento** (Nível 2/3, tabela `perfis_evento` —
+  ✅ implementada na fatia 1): área de trabalho, cargo, `status_aprovacao`,
+  `limiteAtencao`/`limiteCritico`.
+
+A aprovação da gerência (regra inegociável nº 5) também vira por evento:
+uma pessoa aprovada no Rodeio de Lages não está automaticamente aprovada
+no de Joinville — faz sentido para o negócio real (cidades/equipes
+diferentes por evento), não só arquitetura por arquitetura.
+
+> **Decisão confirmada na fatia 1 (revisa o parágrafo acima):**
+> `perfil_acesso` (`MASTER_ADMIN`/`OPERADOR`) **não** foi para
+> `perfis_evento` — continua global em `perfis_funcionarios`, sem variar
+> por evento. Redesenhar RBAC pra depender do `eventoId` do contexto
+> atual foi avaliado e adiado deliberadamente (escopo grande demais pra
+> esta fatia); a regra inegociável nº 6 abaixo **não muda** por causa
+> disso. O que passou a ser por evento é só o *gate* de aprovação: o
+> `SupabaseJwtAuthenticationConverter` agora exige "aprovado em pelo
+> menos um evento" (via `perfis_evento`) antes de conceder qualquer role,
+> mas a role em si (`perfil_acesso`) continua uma única por pessoa.
+
+**Continuam fora do escopo do evento, em Nível 1 (Empresa):** o Catálogo
+Operacional (reutilizável entre eventos por design — ver seção própria) e
+`ConfiguracaoValorHora` (política de RH da empresa, não do evento).
 
 **Contrato Landing ↔ Admin:** `Evento` tem um status de publicação
 (`RASCUNHO` / `PUBLICADO` / `ENCERRADO`). Só o endpoint público de leitura
@@ -63,6 +143,21 @@ filtra por `PUBLICADO`; o CRUD administrativo enxerga todos os status. O
 DTO público (`EventoPublicoResponse` ou equivalente) deve ser distinto do
 DTO administrativo — nunca reaproveitar o mesmo response, para não vazar
 campo sensível por engano numa serialização futura.
+
+**Duplicar evento (futuro, roadmap).** Ação administrativa que cria um
+`Evento` novo em `RASCUNHO` copiando os campos institucionais de um evento
+existente (nome, descrição, local, banner) — nunca copia dado operacional
+(Caixa, Equipe, Financeiro), que é sempre por evento e nasce vazio no
+novo. Útil pra edições recorrentes do mesmo rodeio ano a ano.
+
+**Histórico de Eventos é consulta, não cópia.** Um evento `ENCERRADO`/
+`ARQUIVADO` continua consultável (Equipe, horas, financeiro, caixas,
+sangrias, produtos usados, SOS, scorecards) simplesmente porque nada é
+apagado e tudo já é escopado por `evento_id` (direto ou transitivo via
+`Caixa`) — **não criar uma tabela de snapshot/cópia separada**, seria
+duplicação de dado e um segundo lugar pra manter sincronizado. O Centro de
+Operações de um evento encerrado é a mesma tela, só que em modo
+somente-leitura (sem "Abrir Caixa", sem SOS ativo).
 
 ## Catálogo Operacional (antigo "Estoque")
 
@@ -92,6 +187,12 @@ visão computacional, reconhecimento de imagem, modelos locais nem
 classificação automática de produto em nenhuma frente do roadmap — os itens
 6 e 7 do antigo backlog do Master Admin (cadastro de estoque por foto e
 leitura de vendas por foto) foram removidos definitivamente, não adiados.
+
+> Isso **não** proíbe IA em geral — só modelo local rodando na própria
+> máquina, pelo motivo de hardware acima. O módulo **Assistente
+> Inteligente** (ver Roadmap) é IA hospedada em nuvem, um chat de texto
+> pra apoiar o Admin, sem nenhuma relação com OCR/visão computacional —
+> não conflita com esta regra.
 
 ## Stack Tecnológica (OFICIAL)
 
@@ -278,15 +379,48 @@ e não:
 4. UI consistente com o tema Rodeio Premium em todas as telas (sem spinners
    genéricos — usar as animações temáticas: laço girando, poeira da arena,
    ferradura pulsando).
-5. **Aprovação de Gerência obrigatória.** Nenhum funcionário acessa o sistema
-   sem `status_aprovacao = APROVADO` em `perfis_funcionarios`. Todo cadastro
-   nasce `PENDENTE` (trigger em `auth.users`), dispara e-mail para a gerência
-   com link assinado (HMAC) "Aprovar Peão", e o front-end força `signOut` no
-   login de quem ainda não foi aprovado.
-6. **RBAC também no back-end.** `SupabaseJwtAuthenticationConverter` resolve
-   a role (`ROLE_MASTER_ADMIN` / `ROLE_OPERADOR`) consultando
-   `perfis_funcionarios` pelo `sub` do JWT a cada requisição; perfis
-   `PENDENTE`/`REJEITADO` não recebem nenhuma role. Endpoints sensíveis usam
+5. **Aprovação de Gerência obrigatória, por evento — para o OPERADOR.**
+   Nenhum operador acessa o Centro de Operações de um evento sem
+   `status_aprovacao = APROVADO` (e `ativo = true`) no perfil operacional
+   **daquele evento** (ver "Entidade Central: Evento" — o perfil
+   operacional não é mais compartilhado entre eventos). Todo perfil de
+   evento nasce `PENDENTE`, dispara e-mail para a gerência com link
+   assinado (HMAC) "Aprovar Peão", e o front-end bloqueia o acesso
+   enquanto não for aprovado. A identidade global (`auth.users`) é criada
+   uma única vez; quem se repete a cada evento é a solicitação de
+   aprovação. Remover alguém da equipe de um evento (`ativo = false`)
+   **revoga o acesso na hora** — não basta o `status_aprovacao` antigo.
+
+   > **Exceção deliberada: perfis administrativos não passam por este
+   > gate.** Um `MASTER_ADMIN` é autorizado pelo `perfil_acesso` global
+   > (Nível 1 — Empresa), sem precisar de perfil aprovado em evento
+   > nenhum. Motivo concreto (descoberto em teste ponta a ponta contra
+   > banco zerado, não em teste unitário): exigir isso da gerência cria um
+   > **deadlock de bootstrap** — criar evento e aprovar perfil exigem
+   > `MASTER_ADMIN`, então num banco novo ninguém teria role para dar o
+   > primeiro passo. Conceitualmente: quem aprova peão *é* a gerência, ela
+   > não se autoaprova. Um admin é autorizado por **outro admin** no
+   > cadastro (ver "Gestão de perfis administrativos" no Backlog
+   > Estratégico). Vale para todos os perfis administrativos, incluindo o
+   > futuro Operador Max.
+6. **RBAC também no back-end; a role é global, o gate é por evento.**
+   `SupabaseJwtAuthenticationConverter` resolve a role (`ROLE_MASTER_ADMIN`
+   / `ROLE_OPERADOR`) pelo `perfil_acesso` da identidade global, achada
+   pelo `sub` do JWT — **a role é uma só por pessoa, não varia por
+   evento**. O que a fatia 1 mudou não foi a role, e sim o *gate* que a
+   libera: um `OPERADOR` só recebe `ROLE_OPERADOR` se estiver `APROVADO` e
+   `ativo` em pelo menos um evento; perfis administrativos passam direto
+   (ver a exceção na regra nº 5). Identidade global inativa
+   (`perfis_funcionarios.ativo = false`) nunca recebe role — kill-switch
+   da plataforma inteira.
+
+   > **Desenho avaliado e rejeitado:** fazer `perfil_acesso` variar por
+   > evento (a mesma pessoa ser `OPERADOR` num rodeio e `MASTER_ADMIN` em
+   > outro) obrigaria todo `@PreAuthorize` a conhecer o `eventoId` do
+   > contexto — redesenho grande do Spring Security, adiado até haver
+   > necessidade real de negócio.
+
+   Endpoints sensíveis usam
    `@PreAuthorize("hasRole(...)")` ou `hasAnyRole(...)` — nunca só
    `authenticated()`, que não garante aprovação da gerência. **Única exceção
    deliberada:** o endpoint público de leitura de eventos publicados (Área
@@ -306,21 +440,30 @@ e não:
 
 ## Regras de Negócio do Domínio
 
-**1. Operação Offline-First (Resiliência de Rede)**
-Rodeios sofrem com rede intermitente. O front-end deve evoluir para PWA com
-Service Workers e IndexedDB: vendas e recebimentos registrados localmente entram
-numa fila e são sincronizados em background quando a conexão volta.
+**1. ~~Operação Offline-First~~ — REMOVIDA.** Decisão do PO: o local do
+evento sempre tem internet estável, não existe cenário de rede
+intermitente a resolver. Não implementar Service Workers, IndexedDB nem
+fila de sincronização em nenhuma frente do roadmap — module de PWA
+offline-first saiu definitivamente (ver Roadmap de Módulos). Número
+mantido (não renumerado) para não invalidar as referências cruzadas às
+regras 2–6 abaixo.
 
 **2. Alertas Automatizados de Sangria (Segurança Física)**
 O sistema **nunca bloqueia venda** — faturamento não pode parar num rodeio
 lotado. Em vez de um limite binário, cada operador tem dois limiares
 configuráveis de dinheiro em espécie (`limiteAtencao` e `limiteCritico`,
-`BigDecimal`, campos de `perfis_funcionarios`) que alimentam o
+`BigDecimal`, campos de `perfis_evento` — por evento desde a fatia 1 dos
+Contextos Hierárquicos, ver seção própria) que alimentam o
 `NivelAlertaNumerario` (`NORMAL` / `ATENCAO` / `CRITICO`), recalculado a
 cada venda e exposto em toda resposta de caixa/venda. O papel do sistema é
 monitorar e alertar a gerência — nunca decidir ou impedir; quem decide
 recolher o dinheiro e registrar a **Sangria** é sempre a gerência (regra
 inegociável nº 7).
+
+> **Nota de transição:** `CaixaService` ainda não lê os limiares de
+> `perfis_evento` — usa limiares fixos temporários (idênticos aos
+> defaults antigos) até a fatia 2 dar `evento_id` a `Caixa` e permitir
+> resolver qual `PerfilEvento` vale para um caixa aberto.
 
 **3. Conciliação Automática: Dinheiro vs. Estoque**
 Módulo de "Carga de Pista/Bar": o garçom recebe um volume X de bebida. No
@@ -393,6 +536,75 @@ longo do roadmap (não são módulos novos, são features desses painéis).
 > roadmap, só que sempre por lançamento manual/itemização de venda, nunca
 > por leitura automática de imagem.
 
+## Backlog Estratégico de Longo Prazo
+
+Itens de visão de produto pra vários anos — **não implementar agora**,
+só entram no roadmap quando sua vez chegar. Cada um recebe brainstorming
+e spec própria antes de qualquer código, como todo módulo grande do
+projeto.
+
+- **Gestão de perfis administrativos ("Operador Max").** Hoje só existem
+  dois níveis de acesso (`MASTER_ADMIN` / `OPERADOR`). Entra um terceiro,
+  intermediário: um perfil com poderes administrativos (gerenciar equipe,
+  operar caixa) **mas sem enxergar o financeiro do rodeio** — faturamento,
+  divergências, valores devidos, scorecard. Junto com ele, a regra de
+  cadastro: **só um admin cadastra/aprova outro admin**, por uma ação
+  própria na tela de Gerenciamento de Equipe (é isso que autoriza um
+  perfil administrativo — ver a exceção na regra inegociável nº 5, que já
+  vale para todos os perfis administrativos). Impacto conhecido: enum
+  `PerfilAcesso`, migration, `SupabaseJwtAuthenticationConverter`,
+  `@PreAuthorize` dos endpoints financeiros, e as telas que hoje assumem
+  "ou é admin, ou é operador". Precisa de brainstorming próprio,
+  principalmente pra definir **a fronteira exata do que é "informação
+  financeira"** — é a decisão que dá ou tira sentido ao perfil inteiro.
+
+- **Evolução dos Operadores por Cargo.** Hoje `CargoFuncionario`
+  (`ADMIN`/`SUPERVISOR`/`CAIXA`/`GARCOM`/`PORTARIA`) já existe no modelo,
+  mas todo mundo cai no mesmo PDV genérico. Visão futura: cada cargo
+  ganha sua própria experiência de tela — Caixa (PDV, troco, vendas,
+  fechamento — já existe), Portaria (controle de entrada/estacionamento,
+  validação de acesso, controle de veículos), Bar (conferência de
+  estoque, reposição, estimativa de consumo, apuração de perdas, sugestão
+  de compra pro próximo evento), Estoque (entrada/saída/transferência/
+  inventário). Arquitetura deve permitir novo cargo sem refatoração —
+  cada experiência de cargo é uma tela própria consumindo o mesmo
+  Catálogo Operacional e a mesma API de Caixa, nunca um sistema paralelo.
+- **Configurações (modal, acessível pela Sidebar).** Substitui o antigo
+  item genérico "Sistema de Temas" por um desenho concreto: um item
+  **"Configurações"** na navegação de Empresa da Sidebar (já previsto na
+  fatia 7 dos Contextos Hierárquicos) abre um modal com duas opções:
+  - **Tema** — alterna entre as identidades visuais da plataforma (ex.:
+    Velho Promoções, Controle da Arena/Rodeio Premium). Mesma ressalva de
+    sempre: exige reestruturar `DESIGN-SYSTEM.md`/`tailwind.config.js`
+    pra tokens parametrizáveis antes de qualquer tela assumir um tema fixo.
+  - **Modo Performance** — desliga as animações decorativas/ambiente
+    (poeira da arena, textura de grão, flicker do holofote, hover
+    scale/transição) pra pesar menos em máquinas mais fracas de terminal
+    de evento. **Nunca** remove feedback que carrega informação real
+    (laço girando de carregamento, ferradura de sucesso, lampião pulsante
+    de SOS) — esses continuam existindo, só sem a camada decorativa por
+    cima, pra não perder a leitura de estado do sistema.
+  Preferência de tema/performance persiste (ex.: `localStorage`), não é
+  por sessão.
+- **Assistente Inteligente.** Chat de apoio ao Admin — consultar
+  indicadores, tirar dúvida sobre o evento, explicar divergência de
+  caixa, sugerir decisão, gerar relatório, consultar estoque/histórico.
+  Modelos hospedados em nuvem (ver nota na seção do Catálogo Operacional
+  sobre IA local vs. IA em nuvem). **Nunca acoplar a lógica do sistema
+  direto a um provedor de IA específico** — criar uma camada de
+  abstração (`ProvedorIA` ou equivalente) desde o primeiro commit, pra
+  trocar de provedor no futuro sem tocar no resto do sistema. Mesmo
+  princípio de porta/estratégia já usado pro importador de Catálogo.
+- **Aprovação de usuários com foto no e-mail.** O e-mail "Aprovar Peão"
+  (regra inegociável nº 5) passa a incluir a fotografia enviada no
+  cadastro, além do link — a gerência identifica visualmente quem está
+  aprovando sem precisar abrir o sistema primeiro.
+- **Melhorias futuras da Landing Page.** Mais conteúdo institucional,
+  galerias, parceiros, patrocinadores, linha do tempo, vídeos,
+  depoimentos — experiência mais premium. Depende da Landing base (já
+  entregue) estar publicada e validada com uso real antes de investir
+  em conteúdo adicional.
+
 ## Recomendações de Arquitetura para Escalabilidade
 
 À medida que Evento, Área Pública e Catálogo Operacional entram, o projeto
@@ -419,6 +631,13 @@ deve seguir estas diretrizes para não perder a limpeza arquitetural:
    usada no projeto (ex.: não criar entidade `Fornecedor` enquanto só há um
    campo de texto consumindo o dado) — Evento e Catálogo devem crescer em
    fatias pequenas e testáveis, como o Módulo 2 já foi entregue.
+6. **`eventoId` como parâmetro explícito, nunca estado escondido.** A
+   navegação por Contextos Hierárquicos (ver seção própria) deve propagar
+   o evento ativo pela **URL** (`/admin-dashboard/eventos/:eventoId/*`) e
+   por parâmetro explícito nos endpoints — nunca por um "evento atual"
+   guardado só em memória/localStorage sem refletir na rota. Isso mantém
+   link direto, compartilhável e permite abrir dois eventos em abas
+   diferentes sem um "vazar" pro outro.
 
 ## Como Rodar
 
@@ -440,20 +659,26 @@ Variáveis de ambiente: ver `backend/src/main/resources/application.yml` e
 
 Além de nome, e-mail e senha, o cadastro do Peão (`AuthPage`, formulário de
 Cadastro) exige:
-- **Área de Trabalho** (select — ex.: Bar de Fora, Bar Interno, Portaria,
-  Estacionamento, Bilheteria) — coluna `area_trabalho` em
-  `perfis_funcionarios`. Necessária para o Admin identificar o posto do
-  operador na lista de "Abrir Caixa" e nos alertas de sangria/SOS.
 - **Foto** (captura por câmera ou upload) — coluna `foto_url`. Usada pelo
   Admin para identificação visual imediata (a lista de operadores mostra a
   foto ao lado do nome). Upload vai para o bucket `fotos-funcionarios` do
   Supabase Storage; a trigger de criação do perfil copia a URL junto com os
   demais metadados do cadastro.
 
+> **Fatia 1 dos Contextos Hierárquicos concluída:** `area_trabalho`,
+> `cargo`, `status_aprovacao` e os limites de numerário migraram de
+> `perfis_funcionarios` para a nova tabela `perfis_evento` (por evento) —
+> só `nome_completo`/`email`/`foto_url`/`perfil_acesso` (RBAC, continua
+> global) permanecem na identidade. O cadastro público não pede mais
+> Área de Trabalho: quem define cargo/área/limites agora é o Admin, ao
+> adicionar a identidade já cadastrada à equipe de um evento específico
+> (`Gerenciamento de Equipe` → "Adicionar à Equipe"). Ver "Entidade
+> Central: Evento" acima e o módulo 6 do roadmap, fatia 1.
+
 ## Roadmap de Módulos
 
 1. **Autenticação e Gestão de Funcionários** ✅ concluído (inclui Aprovação de
-   Gerência, RBAC validado ponta a ponta, Área de Trabalho e Foto no cadastro)
+   Gerência, RBAC validado ponta a ponta, Foto no cadastro)
 2. **Caixas, Vendas e Sangrias** ← em desenvolvimento
    - Back-end pronto: entidades `Caixa`/`Venda`/`Sangria`, saldo em espécie
      sempre derivado (nunca armazenado), alerta `ALERTA_SANGRIA_ATINGIDO` na
@@ -497,10 +722,39 @@ Cadastro) exige:
 5. **Reorganização de Rotas** — `AuthPage` migra para `/auth`, ajusta
    `ProtectedRoute` e o redirect de rota desconhecida. Depende de (4) estar
    funcional, para não deixar a raiz sem Landing.
-6. **Caixa × Evento** — `evento_id` em `Caixa`, seletor de evento ativo no
-   fluxo "Abrir Caixa", filtros de Centro de Operações/Scorecard/Histórico de
-   Turnos por evento. Retrofit de schema — decisão pendente sobre backfill de
-   caixas históricos sem evento associado.
+6. **Contextos Hierárquicos (Empresa → Evento → Centro de Operações)** ←
+   próximo — substitui o antigo "Caixa × Evento" por um escopo maior,
+   decidido junto com a separação de Equipe em identidade global vs.
+   perfil operacional por evento (ver "Entidade Central: Evento" e regras
+   inegociáveis nº 5/6). Decompõe em fatias, nesta ordem (cada uma só
+   avança depois da anterior estar testada):
+   1. ✅ **concluída** — tabela `perfis_evento`: área de trabalho, cargo,
+      `status_aprovacao`, limites de numerário, tudo por evento; a
+      identidade global em `perfis_funcionarios` encolheu pro mínimo
+      (nome, e-mail, foto, `perfil_acesso`). Decisão confirmada nesta
+      entrega: `perfil_acesso` (a role de RBAC em si) **continua
+      global** — não virou por evento, pra não exigir redesenho do
+      `SupabaseJwtAuthenticationConverter`/`@PreAuthorize` agora. O que
+      passou a exigir aprovação por evento foi só o *gate* de acesso
+      ("aprovado em pelo menos um evento", já que ainda não há seletor
+      de evento nenhum na UI — isso é a fatia 4). Cadastro público não
+      pede mais Área de Trabalho; quem define cargo/área/limites agora é
+      o Admin, em Gerenciamento de Equipe → "Adicionar à Equipe".
+   2. `Caixa` ganha `evento_id`. Retrofit de schema — decisão pendente
+      sobre backfill de caixas históricos sem evento associado.
+   3. Backend: todo endpoint operacional (`/api/caixas/*`, `/api/sos/*`,
+      scorecard, histórico) passa a exigir `eventoId` e filtrar por ele.
+   4. Frontend: rotas migram para `/admin-dashboard/eventos/:eventoId/*`
+      (ver "Visão de Produto e Arquitetura de Rotas").
+   5. Tela nova **Workspace de Eventos** em `/admin-dashboard` — lista de
+      eventos (futuros/em andamento/encerrados), estatística geral,
+      "Administrar Evento" leva ao Centro de Operações daquele evento.
+   6. `AdminLandingPage` (hoje "Centro de Operações" global) passa a
+      renderizar dados **só do evento selecionado**.
+   7. `Sidebar`/`AdminLayout` se reorganizam em duas camadas: navegação de
+      Empresa (Workspace, Catálogo, Configurações) e, só depois de entrar
+      num evento, a navegação do Centro de Operações daquele evento
+      (Caixa, Equipe, Scorecard, Histórico, SOS, Estoque).
 7. **Catálogo Operacional (evolução)** — campos `unidade`/`fornecedor`/
    `observacoes` em `Produto` + importação em lote via JSON.
 8. Itemização de Venda (`Venda` ganha produto+quantidade) — pré-requisito da
@@ -509,7 +763,16 @@ Cadastro) exige:
 10. Conciliação Dinheiro × Estoque no fechamento (regra de negócio nº 3) —
     depende de (8) e (9), sempre manual (sem IA — ver acima).
 11. Cortesias e relatórios do Admin
-12. PWA offline-first e cashless/RFID
+12. Cashless/RFID (preparação de modelo de dados para pulseira/ficha
+    virtual — regra de negócio nº 5). **PWA offline-first removido
+    definitivamente do roadmap** (ver Regra de Negócio nº 1): o local do
+    evento sempre tem internet estável, não há cenário de rede
+    intermitente a resolver.
+13. Ver "Backlog Estratégico de Longo Prazo" (Gestão de perfis
+    administrativos/"Operador Max", Evolução dos Operadores por Cargo,
+    Configurações — Tema e Modo Performance, Assistente Inteligente,
+    melhorias da Landing) — sem posição fixa ainda, entram quando a vez
+    chegar.
 
 ## Dívida Técnica de Design
 

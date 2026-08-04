@@ -1,6 +1,5 @@
 package com.arena.rodeio.model;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -13,13 +12,15 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 /**
- * Perfil operacional do funcionário, 1:1 com auth.users do Supabase
- * (a PK é o próprio id do usuário no Supabase Auth).
+ * Identidade global do funcionário, 1:1 com auth.users do Supabase
+ * (a PK é o próprio id do usuário no Supabase Auth). Cargo, área de
+ * trabalho, aprovação e limites de numerário migraram para PerfilEvento
+ * (Contextos Hierárquicos, fatia 1) — não são mais compartilhados entre
+ * eventos.
  *
- * A LINHA É CRIADA PELA TRIGGER do banco (002_perfis_funcionarios.sql) no
- * momento do cadastro — o back-end apenas lê e atualiza, nunca insere.
- *
- * REGRA INEGOCIÁVEL: valores monetários são sempre BigDecimal / NUMERIC(12,2).
+ * A LINHA É CRIADA PELA TRIGGER do banco (002_perfis_funcionarios.sql,
+ * atualizada em 013_perfis_evento.sql) no momento do cadastro — o
+ * back-end apenas lê e atualiza, nunca insere.
  */
 @Entity
 @Table(name = "perfis_funcionarios")
@@ -36,34 +37,12 @@ public class PerfilFuncionario {
     private String email;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private CargoFuncionario cargo;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status_aprovacao", nullable = false, length = 10)
-    private StatusAprovacao statusAprovacao;
-
-    @Enumerated(EnumType.STRING)
     @Column(name = "perfil_acesso", nullable = false, length = 20)
     private PerfilAcesso perfilAcesso;
-
-    /** Posto do funcionário no evento (ex.: "Bar de Fora", "Portaria"). */
-    @Column(name = "area_trabalho", length = 60)
-    private String areaTrabalho;
 
     /** URL pública da foto no bucket fotos-funcionarios (Supabase Storage). */
     @Column(name = "foto_url", length = 500)
     private String fotoUrl;
-
-    /**
-     * Limiares de espécie em caixa que escalam o NivelAlertaNumerario da
-     * gerência (regra de negócio nº 2). Nunca bloqueiam venda — só alertam.
-     */
-    @Column(name = "limite_atencao", nullable = false, precision = 12, scale = 2)
-    private BigDecimal limiteAtencao;
-
-    @Column(name = "limite_critico", nullable = false, precision = 12, scale = 2)
-    private BigDecimal limiteCritico;
 
     /**
      * PIN de 4 dígitos para acesso rápido em terminais compartilhados
@@ -108,22 +87,6 @@ public class PerfilFuncionario {
         return email;
     }
 
-    public CargoFuncionario getCargo() {
-        return cargo;
-    }
-
-    public void setCargo(CargoFuncionario cargo) {
-        this.cargo = cargo;
-    }
-
-    public StatusAprovacao getStatusAprovacao() {
-        return statusAprovacao;
-    }
-
-    public void setStatusAprovacao(StatusAprovacao statusAprovacao) {
-        this.statusAprovacao = statusAprovacao;
-    }
-
     public PerfilAcesso getPerfilAcesso() {
         return perfilAcesso;
     }
@@ -132,36 +95,12 @@ public class PerfilFuncionario {
         this.perfilAcesso = perfilAcesso;
     }
 
-    public String getAreaTrabalho() {
-        return areaTrabalho;
-    }
-
-    public void setAreaTrabalho(String areaTrabalho) {
-        this.areaTrabalho = areaTrabalho;
-    }
-
     public String getFotoUrl() {
         return fotoUrl;
     }
 
     public void setFotoUrl(String fotoUrl) {
         this.fotoUrl = fotoUrl;
-    }
-
-    public BigDecimal getLimiteAtencao() {
-        return limiteAtencao;
-    }
-
-    public void setLimiteAtencao(BigDecimal limiteAtencao) {
-        this.limiteAtencao = limiteAtencao;
-    }
-
-    public BigDecimal getLimiteCritico() {
-        return limiteCritico;
-    }
-
-    public void setLimiteCritico(BigDecimal limiteCritico) {
-        this.limiteCritico = limiteCritico;
     }
 
     public String getPinHash() {
