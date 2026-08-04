@@ -47,6 +47,31 @@ Esta fatia separa essas duas coisas em tabelas distintas, sem tocar em
    *daquele evento* especificamente, sem afetar outros eventos nem a
    conta em si — mesmo padrão de soft-delete já usado em `Produto`.
 
+## Adendo pós-implementação (2026-07-30) — deadlock de bootstrap
+
+A verificação ponta a ponta contra o banco real expôs um furo que nenhum
+teste unitário nem o code review pegaram: com **0 eventos e 0
+`perfis_evento`** (ambiente novo, ou o ambiente de dev depois desta
+migration), o `MASTER_ADMIN` ficava **sem role nenhuma** — 403 em tudo.
+A circularidade: o gate exige "aprovado em algum evento", mas criar
+evento e aprovar perfil exigem `MASTER_ADMIN`.
+
+**Decisão do PO:** perfis administrativos **não passam pelo gate por
+evento** — são autorizados pelo `perfil_acesso` global (Nível 1 —
+Empresa). Quem cadastra e aprova peão é a gerência; ela não se
+autoaprova. Um admin é autorizado por **outro admin** no cadastro (feature
+própria, ver "Operador Max" no Backlog Estratégico do CLAUDE.md).
+
+Aplicado nos três pontos que precisam concordar (o review já havia
+alertado que eles não podem divergir):
+1. `SupabaseJwtAuthenticationConverter` (RBAC do back-end);
+2. `PerfilEventoService.listarResumoGlobal` (telas globais);
+3. `lib/auth.tsx` (gate de login do front).
+
+A decisão nº 2 abaixo (`perfil_acesso` continua global) **não muda** — o
+que mudou foi só quem passa pelo gate de aprovação. Revisa a regra
+inegociável nº 5 do CLAUDE.md, que agora carrega essa exceção explícita.
+
 ## Modelo de dados
 
 Migration `013_perfis_evento.sql`:
