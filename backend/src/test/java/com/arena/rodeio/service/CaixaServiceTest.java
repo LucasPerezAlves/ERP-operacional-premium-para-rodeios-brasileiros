@@ -1,12 +1,14 @@
 package com.arena.rodeio.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -17,11 +19,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.server.ResponseStatusException;
 
+import com.arena.rodeio.dto.AberturaCaixaRequest;
 import com.arena.rodeio.dto.FecharCaixaRequest;
 import com.arena.rodeio.model.Caixa;
+import com.arena.rodeio.model.CargoFuncionario;
+import com.arena.rodeio.model.Evento;
+import com.arena.rodeio.model.PerfilEvento;
 import com.arena.rodeio.model.Sangria;
+import com.arena.rodeio.model.StatusCaixa;
 import com.arena.rodeio.repository.CaixaRepository;
+import com.arena.rodeio.repository.EventoRepository;
+import com.arena.rodeio.repository.PerfilEventoRepository;
 import com.arena.rodeio.repository.SangriaRepository;
 import com.arena.rodeio.repository.VendaRepository;
 
@@ -32,12 +42,23 @@ class CaixaServiceTest {
     @Mock private VendaRepository vendaRepository;
     @Mock private SangriaRepository sangriaRepository;
     @Mock private ValorHoraService valorHoraService;
+    @Mock private PerfilEventoRepository perfilEventoRepository;
+    @Mock private EventoRepository eventoRepository;
 
     private CaixaService service;
 
     @BeforeEach
     void setUp() {
-        service = new CaixaService(caixaRepository, vendaRepository, sangriaRepository, valorHoraService);
+        service = new CaixaService(caixaRepository, vendaRepository, sangriaRepository,
+            valorHoraService, perfilEventoRepository, eventoRepository);
+    }
+
+    private PerfilEvento perfilAprovado(UUID eventoId, UUID operadorId,
+                                        String area, String atencao, String critico) {
+        var perfil = new PerfilEvento(eventoId, operadorId, CargoFuncionario.CAIXA,
+            area, new BigDecimal(atencao), new BigDecimal(critico));
+        perfil.aprovar();
+        return perfil;
     }
 
     @Test
@@ -52,6 +73,10 @@ class CaixaServiceTest {
         when(caixaRepository.findById(any())).thenReturn(Optional.of(caixa));
         when(vendaRepository.somarPorCaixaEFormaPagamento(any(), any())).thenReturn(BigDecimal.ZERO);
         when(sangriaRepository.somarPorCaixa(any())).thenReturn(BigDecimal.ZERO);
+
+        when(caixa.getEventoId()).thenReturn(UUID.randomUUID());
+        when(perfilEventoRepository.findByEventoIdAndFuncionarioId(any(), any()))
+            .thenReturn(Optional.empty());
 
         // TEMPORÁRIO (Contextos Hierárquicos, fatia 1): a área do operador
         // não é mais lida de PerfilFuncionario — sem evento_id em Caixa
@@ -83,6 +108,10 @@ class CaixaServiceTest {
         when(vendaRepository.somarPorCaixaEFormaPagamento(any(), any())).thenReturn(BigDecimal.ZERO);
         when(sangriaRepository.somarPorCaixa(any())).thenReturn(BigDecimal.ZERO);
 
+        when(caixa.getEventoId()).thenReturn(UUID.randomUUID());
+        when(perfilEventoRepository.findByEventoIdAndFuncionarioId(any(), any()))
+            .thenReturn(Optional.empty());
+
         when(valorHoraService.resolverValorHoraEfetivoAgora(null)).thenReturn(Optional.empty());
 
         service.fechar(caixa.getId(), new FecharCaixaRequest(new BigDecimal("150.00"), "Fim de turno"));
@@ -95,15 +124,107 @@ class CaixaServiceTest {
     }
 
     @Test
-    void avaliarNivelAlerta_usaLimiaresPadraoTemporarios() {
-        // TEMPORÁRIO (fatia 1): sem PerfilEvento acessível a partir de
-        // Caixa ainda, os limiares são fixos (5000/10000) para todo mundo.
-        assertThat(service.avaliarNivelAlerta(UUID.randomUUID(), new BigDecimal("4999.99")).name())
-            .isEqualTo("NORMAL");
-        assertThat(service.avaliarNivelAlerta(UUID.randomUUID(), new BigDecimal("5000.00")).name())
-            .isEqualTo("ATENCAO");
-        assertThat(service.avaliarNivelAlerta(UUID.randomUUID(), new BigDecimal("10000.00")).name())
-            .isEqualTo("CRITICO");
+    void avaliarNivelAlerta_usaLimiaresDoPerfilDoEvento() {
+        var eventoId = UUID.randomUUID();
+        var operadorId = UUID.randomUUID();
+        var caixa = mock(Caixa.class);
+        when(caixa.getEventoId()).thenReturn(eventoId);
+        when(caixa.getOperadorId()).thenReturn(operadorId);
+        when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
+            .thenReturn(Optional.of(perfilAprovado(eventoId, operadorId, "Bar de Fora", "100.00", "200.00")));
+
+        // Limiares do perfil (100/200), nao os defaults de fallback (5000/10000).
+        assertThat(service.avaliarNivelAlerta(caixa, new BigDecimal("99.99")).name()).isEqualTo("NORMAL");
+        assertThat(service.avaliarNivelAlerta(caixa, new BigDecimal("100.00")).name()).isEqualTo("ATENCAO");
+        assertThat(service.avaliarNivelAlerta(caixa, new BigDecimal("200.00")).name()).isEqualTo("CRITICO");
+    }
+
+    @Test
+    void avaliarNivelAlerta_caiNoFallbackQuandoNaoHaPerfilNoEvento() {
+        var eventoId = UUID.randomUUID();
+        var operadorId = UUID.randomUUID();
+        var caixa = mock(Caixa.class);
+        when(caixa.getEventoId()).thenReturn(eventoId);
+        when(caixa.getOperadorId()).thenReturn(operadorId);
+        // Operador removido da equipe com o caixa ainda aberto: nao pode estourar.
+        when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
+            .thenReturn(Optional.empty());
+
+        assertThat(service.avaliarNivelAlerta(caixa, new BigDecimal("4999.99")).name()).isEqualTo("NORMAL");
+        assertThat(service.avaliarNivelAlerta(caixa, new BigDecimal("5000.00")).name()).isEqualTo("ATENCAO");
+    }
+
+    @Test
+    void abrir_rejeitaOperadorQueNaoEDaEquipeDoEvento() {
+        var eventoId = UUID.randomUUID();
+        var operadorId = UUID.randomUUID();
+        when(eventoRepository.existsById(eventoId)).thenReturn(true);
+        when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
+            .thenReturn(Optional.empty());
+
+        var request = new AberturaCaixaRequest(operadorId, new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> service.abrir(UUID.randomUUID(), eventoId, request))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("não faz parte da equipe");
+    }
+
+    @Test
+    void abrir_rejeitaEventoInexistente() {
+        var eventoId = UUID.randomUUID();
+        when(eventoRepository.existsById(eventoId)).thenReturn(false);
+
+        var request = new AberturaCaixaRequest(UUID.randomUUID(), new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> service.abrir(UUID.randomUUID(), eventoId, request))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("Evento não encontrado");
+    }
+
+    @Test
+    void abrir_rejeitaQuemJaTemCaixaAbertoCitandoOEvento() {
+        var eventoDestino = UUID.randomUUID();
+        var eventoDoCaixaAberto = UUID.randomUUID();
+        var operadorId = UUID.randomUUID();
+        when(eventoRepository.existsById(eventoDestino)).thenReturn(true);
+        when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoDestino, operadorId))
+            .thenReturn(Optional.of(perfilAprovado(eventoDestino, operadorId, "Bar de Fora", "5000.00", "10000.00")));
+
+        var caixaAberto = mock(Caixa.class);
+        when(caixaAberto.getEventoId()).thenReturn(eventoDoCaixaAberto);
+        when(caixaRepository.findByOperadorIdAndStatus(operadorId, StatusCaixa.ABERTO))
+            .thenReturn(Optional.of(caixaAberto));
+
+        var outroEvento = new Evento("Rodeio de Joinville", "rodeio-de-joinville", UUID.randomUUID(),
+            LocalDate.of(2026, 10, 10), LocalDate.of(2026, 10, 12));
+        when(eventoRepository.findById(eventoDoCaixaAberto)).thenReturn(Optional.of(outroEvento));
+
+        var request = new AberturaCaixaRequest(operadorId, new BigDecimal("100.00"));
+
+        // A gerência precisa saber ONDE está o turno pendente, não só que existe.
+        assertThatThrownBy(() -> service.abrir(UUID.randomUUID(), eventoDestino, request))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("Rodeio de Joinville");
+    }
+
+    @Test
+    void abrir_gravaOEventoNoCaixa() {
+        var eventoId = UUID.randomUUID();
+        var operadorId = UUID.randomUUID();
+        var adminId = UUID.randomUUID();
+        when(eventoRepository.existsById(eventoId)).thenReturn(true);
+        when(perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId))
+            .thenReturn(Optional.of(perfilAprovado(eventoId, operadorId, "Bar de Fora", "5000.00", "10000.00")));
+        when(caixaRepository.findByOperadorIdAndStatus(operadorId, StatusCaixa.ABERTO))
+            .thenReturn(Optional.empty());
+        when(caixaRepository.save(any())).thenAnswer(invocacao -> invocacao.getArgument(0));
+
+        var resposta = service.abrir(adminId, eventoId, new AberturaCaixaRequest(operadorId, new BigDecimal("100.00")));
+
+        assertThat(resposta.operadorId()).isEqualTo(operadorId);
+        assertThat(resposta.nivelAlerta().name()).isEqualTo("NORMAL");
+        org.mockito.Mockito.verify(caixaRepository).save(org.mockito.ArgumentMatchers.argThat(
+            c -> eventoId.equals(c.getEventoId()) && operadorId.equals(c.getOperadorId())));
     }
 
     @Test
