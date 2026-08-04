@@ -379,22 +379,48 @@ e não:
 4. UI consistente com o tema Rodeio Premium em todas as telas (sem spinners
    genéricos — usar as animações temáticas: laço girando, poeira da arena,
    ferradura pulsando).
-5. **Aprovação de Gerência obrigatória, por evento.** Nenhum funcionário
-   acessa o Centro de Operações de um evento sem `status_aprovacao =
-   APROVADO` no perfil operacional **daquele evento** (ver "Entidade
-   Central: Evento" — o perfil operacional não é mais compartilhado entre
-   eventos). Todo cadastro nasce `PENDENTE`, dispara e-mail para a
-   gerência com link assinado (HMAC) "Aprovar Peão", e o front-end força
-   `signOut`/bloqueio de acesso àquele evento específico enquanto não for
-   aprovado. A identidade global (`auth.users`) é criada uma única vez;
-   quem se repete a cada evento é a solicitação de aprovação.
-6. **RBAC também no back-end, resolvido por evento.**
+5. **Aprovação de Gerência obrigatória, por evento — para o OPERADOR.**
+   Nenhum operador acessa o Centro de Operações de um evento sem
+   `status_aprovacao = APROVADO` (e `ativo = true`) no perfil operacional
+   **daquele evento** (ver "Entidade Central: Evento" — o perfil
+   operacional não é mais compartilhado entre eventos). Todo perfil de
+   evento nasce `PENDENTE`, dispara e-mail para a gerência com link
+   assinado (HMAC) "Aprovar Peão", e o front-end bloqueia o acesso
+   enquanto não for aprovado. A identidade global (`auth.users`) é criada
+   uma única vez; quem se repete a cada evento é a solicitação de
+   aprovação. Remover alguém da equipe de um evento (`ativo = false`)
+   **revoga o acesso na hora** — não basta o `status_aprovacao` antigo.
+
+   > **Exceção deliberada: perfis administrativos não passam por este
+   > gate.** Um `MASTER_ADMIN` é autorizado pelo `perfil_acesso` global
+   > (Nível 1 — Empresa), sem precisar de perfil aprovado em evento
+   > nenhum. Motivo concreto (descoberto em teste ponta a ponta contra
+   > banco zerado, não em teste unitário): exigir isso da gerência cria um
+   > **deadlock de bootstrap** — criar evento e aprovar perfil exigem
+   > `MASTER_ADMIN`, então num banco novo ninguém teria role para dar o
+   > primeiro passo. Conceitualmente: quem aprova peão *é* a gerência, ela
+   > não se autoaprova. Um admin é autorizado por **outro admin** no
+   > cadastro (ver "Gestão de perfis administrativos" no Backlog
+   > Estratégico). Vale para todos os perfis administrativos, incluindo o
+   > futuro Operador Max.
+6. **RBAC também no back-end; a role é global, o gate é por evento.**
    `SupabaseJwtAuthenticationConverter` resolve a role (`ROLE_MASTER_ADMIN`
-   / `ROLE_OPERADOR`) consultando o perfil operacional pelo `sub` do JWT
-   **e pelo `eventoId` do contexto atual** — a mesma pessoa pode ter roles
-   diferentes em eventos diferentes, então a role deixa de ser um dado
-   único por usuário. Perfis `PENDENTE`/`REJEITADO` (naquele evento) não
-   recebem nenhuma role. Endpoints sensíveis usam
+   / `ROLE_OPERADOR`) pelo `perfil_acesso` da identidade global, achada
+   pelo `sub` do JWT — **a role é uma só por pessoa, não varia por
+   evento**. O que a fatia 1 mudou não foi a role, e sim o *gate* que a
+   libera: um `OPERADOR` só recebe `ROLE_OPERADOR` se estiver `APROVADO` e
+   `ativo` em pelo menos um evento; perfis administrativos passam direto
+   (ver a exceção na regra nº 5). Identidade global inativa
+   (`perfis_funcionarios.ativo = false`) nunca recebe role — kill-switch
+   da plataforma inteira.
+
+   > **Desenho avaliado e rejeitado:** fazer `perfil_acesso` variar por
+   > evento (a mesma pessoa ser `OPERADOR` num rodeio e `MASTER_ADMIN` em
+   > outro) obrigaria todo `@PreAuthorize` a conhecer o `eventoId` do
+   > contexto — redesenho grande do Spring Security, adiado até haver
+   > necessidade real de negócio.
+
+   Endpoints sensíveis usam
    `@PreAuthorize("hasRole(...)")` ou `hasAnyRole(...)` — nunca só
    `authenticated()`, que não garante aprovação da gerência. **Única exceção
    deliberada:** o endpoint público de leitura de eventos publicados (Área
@@ -516,6 +542,21 @@ Itens de visão de produto pra vários anos — **não implementar agora**,
 só entram no roadmap quando sua vez chegar. Cada um recebe brainstorming
 e spec própria antes de qualquer código, como todo módulo grande do
 projeto.
+
+- **Gestão de perfis administrativos ("Operador Max").** Hoje só existem
+  dois níveis de acesso (`MASTER_ADMIN` / `OPERADOR`). Entra um terceiro,
+  intermediário: um perfil com poderes administrativos (gerenciar equipe,
+  operar caixa) **mas sem enxergar o financeiro do rodeio** — faturamento,
+  divergências, valores devidos, scorecard. Junto com ele, a regra de
+  cadastro: **só um admin cadastra/aprova outro admin**, por uma ação
+  própria na tela de Gerenciamento de Equipe (é isso que autoriza um
+  perfil administrativo — ver a exceção na regra inegociável nº 5, que já
+  vale para todos os perfis administrativos). Impacto conhecido: enum
+  `PerfilAcesso`, migration, `SupabaseJwtAuthenticationConverter`,
+  `@PreAuthorize` dos endpoints financeiros, e as telas que hoje assumem
+  "ou é admin, ou é operador". Precisa de brainstorming próprio,
+  principalmente pra definir **a fronteira exata do que é "informação
+  financeira"** — é a decisão que dá ou tira sentido ao perfil inteiro.
 
 - **Evolução dos Operadores por Cargo.** Hoje `CargoFuncionario`
   (`ADMIN`/`SUPERVISOR`/`CAIXA`/`GARCOM`/`PORTARIA`) já existe no modelo,
@@ -727,10 +768,11 @@ Cadastro) exige:
     definitivamente do roadmap** (ver Regra de Negócio nº 1): o local do
     evento sempre tem internet estável, não há cenário de rede
     intermitente a resolver.
-13. Ver "Backlog Estratégico de Longo Prazo" (Evolução dos Operadores por
-    Cargo, Configurações — Tema e Modo Performance, Assistente
-    Inteligente, melhorias da Landing) — sem posição fixa ainda, entram
-    quando a vez chegar.
+13. Ver "Backlog Estratégico de Longo Prazo" (Gestão de perfis
+    administrativos/"Operador Max", Evolução dos Operadores por Cargo,
+    Configurações — Tema e Modo Performance, Assistente Inteligente,
+    melhorias da Landing) — sem posição fixa ainda, entram quando a vez
+    chegar.
 
 ## Dívida Técnica de Design
 
