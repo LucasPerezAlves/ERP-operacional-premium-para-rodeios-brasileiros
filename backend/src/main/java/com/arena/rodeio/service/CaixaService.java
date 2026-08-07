@@ -4,8 +4,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -20,11 +22,17 @@ import com.arena.rodeio.dto.SangriaRequest;
 import com.arena.rodeio.dto.SangriaResponse;
 import com.arena.rodeio.dto.SangriaResumoResponse;
 import com.arena.rodeio.model.Caixa;
+import com.arena.rodeio.model.Evento;
 import com.arena.rodeio.model.FormaPagamento;
 import com.arena.rodeio.model.NivelAlertaNumerario;
+import com.arena.rodeio.model.PerfilEvento;
 import com.arena.rodeio.model.Sangria;
+import com.arena.rodeio.model.StatusAprovacao;
 import com.arena.rodeio.model.StatusCaixa;
+import com.arena.rodeio.model.StatusEvento;
 import com.arena.rodeio.repository.CaixaRepository;
+import com.arena.rodeio.repository.EventoRepository;
+import com.arena.rodeio.repository.PerfilEventoRepository;
 import com.arena.rodeio.repository.SangriaRepository;
 import com.arena.rodeio.repository.VendaRepository;
 
@@ -32,30 +40,47 @@ import com.arena.rodeio.repository.VendaRepository;
 public class CaixaService {
 
     /**
-     * Limiares TEMPORÁRIOS (Contextos Hierárquicos, fatia 1): os limites
-     * por operador migraram de PerfilFuncionario para PerfilEvento, mas
-     * Caixa ainda não carrega evento_id (isso é fatia 2 — "Caixa ganha
-     * evento_id"), então ainda não há como saber QUAL PerfilEvento de um
-     * operador vale para um caixa aberto. Até lá, todo mundo usa os mesmos
-     * limiares (idênticos aos defaults de coluna de antes). Decisão restrita
-     * do plano da fatia 1: não antecipar evento_id em Caixa.
+     * Fallback dos limiares de numerário: usado quando não existe NENHUM
+     * PerfilEvento para o par (eventoId, operadorId) do caixa — ex.: dado
+     * legado de antes desta tabela existir, ou uma remoção manual da linha
+     * no banco. Não cobre "operador desativado da equipe": PerfilEventoService
+     * .desativar() só marca ativo=false, a linha continua existindo e
+     * avaliarNivelAlerta não filtra por ativo — então o desativado continua
+     * com os limiares reais dele, que é o comportamento correto (o caixa
+     * já aberto não pode quebrar por uma mudança de equipe no meio do turno).
+     * São os mesmos valores dos defaults de coluna de perfis_evento.
      */
     private static final BigDecimal LIMITE_ATENCAO_PADRAO = new BigDecimal("5000.00");
     private static final BigDecimal LIMITE_CRITICO_PADRAO = new BigDecimal("10000.00");
+
+    /**
+     * Status de Evento em que "Abrir Caixa" deixa de fazer sentido: o
+     * Centro de Operações de um evento nesses estados é somente-leitura
+     * (ver CLAUDE.md § Histórico de Eventos) — RASCUNHO, PUBLICADO e
+     * EM_ANDAMENTO continuam liberados.
+     */
+    private static final Set<StatusEvento> STATUS_EVENTO_BLOQUEIAM_ABERTURA =
+        EnumSet.of(StatusEvento.ENCERRADO, StatusEvento.CANCELADO, StatusEvento.ARQUIVADO);
 
     private final CaixaRepository caixaRepository;
     private final VendaRepository vendaRepository;
     private final SangriaRepository sangriaRepository;
     private final ValorHoraService valorHoraService;
+    private final PerfilEventoRepository perfilEventoRepository;
+    private final EventoRepository eventoRepository;
 
     public CaixaService(CaixaRepository caixaRepository,
                         VendaRepository vendaRepository,
                         SangriaRepository sangriaRepository,
-                        ValorHoraService valorHoraService) {
+                        ValorHoraService valorHoraService,
+                        PerfilEventoRepository perfilEventoRepository,
+                        EventoRepository eventoRepository) {
         this.caixaRepository = caixaRepository;
         this.vendaRepository = vendaRepository;
         this.sangriaRepository = sangriaRepository;
         this.valorHoraService = valorHoraService;
+        this.perfilEventoRepository = perfilEventoRepository;
+        this.eventoRepository = eventoRepository;
     }
 
     /**
@@ -63,20 +88,49 @@ public class CaixaService {
      * adminId (quem executa) e request.operadorId() (dono do caixa) nunca
      * são a mesma finalidade — mesmo que coincidam em valor num teste, o
      * significado registrado é sempre "admin abriu PARA o operador".
+     *
+     * O eventoId vem da URL (Recomendação de Arquitetura nº 6): um caixa
+     * sempre nasce dentro de um evento.
      */
     @Transactional
-    public CaixaResponse abrir(UUID adminId, AberturaCaixaRequest request) {
+    public CaixaResponse abrir(UUID adminId, UUID eventoId, AberturaCaixaRequest request) {
         var operadorId = request.operadorId();
 
-        if (caixaRepository.existsByOperadorIdAndStatus(operadorId, StatusCaixa.ABERTO)) {
+        var evento = eventoRepository.findById(eventoId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Evento não encontrado."));
+
+        // Centro de Operações de evento ENCERRADO/CANCELADO/ARQUIVADO é
+        // somente-leitura (ver CLAUDE.md § Histórico de Eventos) — nunca
+        // "Abrir Caixa". RASCUNHO/PUBLICADO/EM_ANDAMENTO continuam liberados.
+        if (STATUS_EVENTO_BLOQUEIAM_ABERTURA.contains(evento.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Não é possível abrir caixa num evento %s.".formatted(evento.getStatus()));
+        }
+
+        // Regra inegociável nº 5 aplicada ao caixa: sem isto seria possível
+        // escalar um caixa deste evento para alguém da equipe de outro.
+        var perfilEvento = perfilEventoRepository.findByEventoIdAndFuncionarioId(eventoId, operadorId)
+            .filter(perfil -> perfil.isAtivo() && perfil.getStatusAprovacao() == StatusAprovacao.APROVADO)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Este funcionário não faz parte da equipe aprovada deste evento."));
+
+        // Um caixa aberto por pessoa é regra GLOBAL, não por evento: ninguém
+        // opera dois caixas ao mesmo tempo, e assim um turno esquecido em
+        // outro evento aparece aqui em vez de ficar pendurado sem ninguém ver.
+        var caixaAbertoExistente = caixaRepository.findByOperadorIdAndStatus(operadorId, StatusCaixa.ABERTO);
+        if (caixaAbertoExistente.isPresent()) {
+            var nomeEvento = eventoRepository.findById(caixaAbertoExistente.get().getEventoId())
+                .map(Evento::getNome)
+                .orElse("outro evento");
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Este operador já tem um caixa aberto. Feche o turno atual antes de abrir outro.");
+                "Este operador já tem um caixa aberto em \"%s\". Feche aquele turno antes de abrir outro."
+                    .formatted(nomeEvento));
         }
 
         var saldoInicial = request.saldoInicial().setScale(2, RoundingMode.HALF_EVEN);
-        var caixa = caixaRepository.save(new Caixa(operadorId, adminId, saldoInicial));
+        var caixa = caixaRepository.save(new Caixa(eventoId, operadorId, adminId, saldoInicial));
 
-        return CaixaResponse.from(caixa, saldoInicial, avaliarNivelAlerta(operadorId, saldoInicial));
+        return CaixaResponse.from(caixa, saldoInicial, avaliarComPerfil(perfilEvento, saldoInicial));
     }
 
     /**
@@ -121,10 +175,8 @@ public class CaixaService {
      * (sobra/falta) fica registrada para sempre, mesmo que vendas futuras de
      * OUTRO caixa mudem os totais do operador.
      *
-     * TEMPORÁRIO (fatia 1): a área do operador não é mais lida aqui (saiu
-     * de PerfilFuncionario); sem evento_id em Caixa ainda não há como
-     * resolver o PerfilEvento certo, então o valor/hora snapshot usa só o
-     * valor GLOBAL até a fatia 2 restaurar o override por área.
+     * O snapshot de valor/hora resolve a área do operador pelo PerfilEvento
+     * daquele evento (override por área); sem perfil, cai no valor global.
      */
     @Transactional
     public CaixaResponse fechar(UUID caixaId, FecharCaixaRequest request) {
@@ -140,7 +192,11 @@ public class CaixaService {
         var saldoEmEspecie = calcularSaldoEmEspecie(caixa);
         var valorFinal = request.valorFinalConfirmado().setScale(2, RoundingMode.HALF_EVEN);
 
-        var valorHoraAplicado = valorHoraService.resolverValorHoraEfetivoAgora(null).orElse(null);
+        var perfilEvento = perfilEventoRepository
+            .findByEventoIdAndFuncionarioId(caixa.getEventoId(), caixa.getOperadorId())
+            .orElse(null);
+        var areaTrabalho = perfilEvento == null ? null : perfilEvento.getAreaTrabalho();
+        var valorHoraAplicado = valorHoraService.resolverValorHoraEfetivoAgora(areaTrabalho).orElse(null);
         var minutosTrabalhados = Duration.between(caixa.getDataAbertura(), Instant.now()).toMinutes();
         var valorTotalCalculado = valorHoraAplicado == null
             ? null
@@ -149,7 +205,7 @@ public class CaixaService {
 
         caixa.fechar(valorFinal, request.motivo().trim(), valorHoraAplicado, valorTotalCalculado);
 
-        return CaixaResponse.from(caixa, saldoEmEspecie, avaliarNivelAlerta(caixa.getOperadorId(), saldoEmEspecie));
+        return CaixaResponse.from(caixa, saldoEmEspecie, avaliarComPerfil(perfilEvento, saldoEmEspecie));
     }
 
     /** Lista todos os caixas ABERTO — tela Gerenciamento de Equipe do Admin. */
@@ -185,19 +241,33 @@ public class CaixaService {
 
     private CaixaResponse paraResponse(Caixa caixa) {
         var saldoEmEspecie = calcularSaldoEmEspecie(caixa);
-        return CaixaResponse.from(caixa, saldoEmEspecie, avaliarNivelAlerta(caixa.getOperadorId(), saldoEmEspecie));
+        return CaixaResponse.from(caixa, saldoEmEspecie, avaliarNivelAlerta(caixa, saldoEmEspecie));
     }
 
     /**
-     * Regra de negócio nº 2 (revisada): escala o alerta de numerário contra
-     * limiares fixos temporários (ver comentário da constante no topo da
-     * classe) — nunca bloqueia venda, apenas informa a gerência para decidir
-     * a sangria (regra inegociável nº 7). operadorId mantido na assinatura
-     * (não usado agora) para a fatia 2 voltar a resolver o PerfilEvento
-     * certo assim que Caixa ganhar evento_id.
+     * Regra de negócio nº 2 (revisada): escala o alerta contra os limiares
+     * do PerfilEvento do operador NAQUELE evento — nunca bloqueia venda,
+     * apenas informa a gerência para decidir a sangria (regra inegociável
+     * nº 7). Recebe o Caixa (e não só o operadorId) porque é o par
+     * (eventoId, operadorId) que identifica o perfil correto.
      */
-    public NivelAlertaNumerario avaliarNivelAlerta(UUID operadorId, BigDecimal saldoEmEspecie) {
-        return NivelAlertaNumerario.avaliar(saldoEmEspecie, LIMITE_ATENCAO_PADRAO, LIMITE_CRITICO_PADRAO);
+    public NivelAlertaNumerario avaliarNivelAlerta(Caixa caixa, BigDecimal saldoEmEspecie) {
+        var perfilEvento = perfilEventoRepository
+            .findByEventoIdAndFuncionarioId(caixa.getEventoId(), caixa.getOperadorId())
+            .orElse(null);
+        return avaliarComPerfil(perfilEvento, saldoEmEspecie);
+    }
+
+    /**
+     * Perfil nulo (nenhum PerfilEvento para este par evento/operador — ver
+     * comentário dos limiares padrão acima) cai nos limiares de fallback.
+     * Um operador desativado (ativo=false) NÃO cai aqui: a linha continua
+     * existindo e é encontrada normalmente, com os limiares reais dele.
+     */
+    private NivelAlertaNumerario avaliarComPerfil(PerfilEvento perfilEvento, BigDecimal saldoEmEspecie) {
+        var atencao = perfilEvento == null ? LIMITE_ATENCAO_PADRAO : perfilEvento.getLimiteAtencao();
+        var critico = perfilEvento == null ? LIMITE_CRITICO_PADRAO : perfilEvento.getLimiteCritico();
+        return NivelAlertaNumerario.avaliar(saldoEmEspecie, atencao, critico);
     }
 
     /**

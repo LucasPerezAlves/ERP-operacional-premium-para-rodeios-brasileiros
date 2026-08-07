@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AberturaCaixa from "../components/pdv/AberturaCaixa";
 import { useAdminAbrirCaixa, type OperadorParaAbertura } from "../hooks/useAdminAbrirCaixa";
+import { useEventos } from "../hooks/useEventos";
 import { SetaEsquerdaIcon } from "../components/icons";
 import Alerta from "../components/ui/Alerta";
 import Avatar from "../components/ui/Avatar";
@@ -20,9 +21,32 @@ type Etapa =
  * com a ferradura acesa e não é selecionável — e define o troco inicial.
  */
 export default function AdminAbrirCaixa() {
+  const { eventos, carregando: carregandoEventos } = useEventos();
+  const [eventoId, setEventoId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!eventoId && eventos.length > 0) {
+      setEventoId(eventos[0].id);
+    }
+  }, [eventos, eventoId]);
+
   const { operadores, carregando, enviando, erro, limparErro, recarregar, abrirCaixa } =
-    useAdminAbrirCaixa();
+    useAdminAbrirCaixa(eventoId);
   const [etapa, setEtapa] = useState<Etapa>({ nome: "selecionar" });
+
+  // Guarda o evento anterior só para distinguir "troca manual" da seleção
+  // automática inicial (null -> primeiro evento), que não deve resetar nada.
+  const eventoIdAnteriorRef = useRef<string | null>(null);
+  useEffect(() => {
+    // O operador escolhido pertence à equipe do evento anterior — se o Admin
+    // troca de evento no meio do fluxo, ele deixa de fazer sentido, então
+    // voltamos para a seleção em vez de deixar a etapa seguinte com dados
+    // de outro evento (ver Achado 1 da revisão).
+    if (eventoIdAnteriorRef.current !== null && eventoIdAnteriorRef.current !== eventoId) {
+      setEtapa({ nome: "selecionar" });
+    }
+    eventoIdAnteriorRef.current = eventoId;
+  }, [eventoId]);
 
   async function confirmarAbertura(operador: OperadorParaAbertura, saldoInicialCentavos: number) {
     const sucesso = await abrirCaixa(operador.id, saldoInicialCentavos);
@@ -37,6 +61,26 @@ export default function AdminAbrirCaixa() {
         Abrir Caixa
       </h1>
 
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <label htmlFor="abrir-caixa-evento" className="text-sm text-leather-300">
+          Evento:
+        </label>
+        <select
+          id="abrir-caixa-evento"
+          value={eventoId ?? ""}
+          onChange={(e) => setEventoId(e.target.value || null)}
+          disabled={carregandoEventos || eventos.length === 0}
+          className="rounded-lg border border-leather-500/50 bg-wood-900 px-3 py-2 text-sm text-leather-200 outline-none [color-scheme:dark]"
+        >
+          {eventos.length === 0 && <option value="">Nenhum evento cadastrado</option>}
+          {eventos.map((evento) => (
+            <option key={evento.id} value={evento.id}>
+              {evento.nome}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {erro && (
         <Alerta tipo="erro" className="mb-6" onDispensar={limparErro}>
           {erro}
@@ -50,12 +94,19 @@ export default function AdminAbrirCaixa() {
             Toque no funcionário que vai receber o caixa neste turno.
           </p>
 
-          {carregando ? (
+          {carregando || carregandoEventos ? (
             <Carregando rotulo="Carregando equipe..." />
+          ) : eventos.length === 0 ? (
+            // Sem evento cadastrado a lista vem sempre vazia — o problema não é
+            // falta de aprovação, é não existir evento para administrar ainda.
+            <div className="mt-8 rounded-xl border border-leather-600/40 bg-wood-900 p-8 text-center text-leather-300">
+              Nenhum evento cadastrado. Cadastre um evento em Gerenciar Eventos
+              antes de abrir um caixa.
+            </div>
           ) : operadores.length === 0 ? (
             <div className="mt-8 rounded-xl border border-leather-600/40 bg-wood-900 p-8 text-center text-leather-300">
-              Nenhum operador aprovado disponível. Aprove cadastros em Gerenciar
-              Equipe primeiro.
+              Nenhum operador aprovado disponível para este evento. Aprove
+              cadastros ou adicione à equipe em Gerenciar Equipe primeiro.
             </div>
           ) : (
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -31,6 +31,10 @@ public class Caixa {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    /** Evento ao qual este turno pertence — imutável (um caixa nunca muda de evento). */
+    @Column(name = "evento_id", nullable = false, updatable = false)
+    private UUID eventoId;
+
     /** Id do funcionário dono do caixa (perfis_funcionarios.id / "sub" do JWT). */
     @Column(name = "operador_id", nullable = false, updatable = false)
     private UUID operadorId;
@@ -69,7 +73,8 @@ public class Caixa {
         // exigido pelo JPA
     }
 
-    public Caixa(UUID operadorId, UUID abertoPorAdminId, BigDecimal saldoInicial) {
+    public Caixa(UUID eventoId, UUID operadorId, UUID abertoPorAdminId, BigDecimal saldoInicial) {
+        this.eventoId = eventoId;
         this.operadorId = operadorId;
         this.abertoPorAdminId = abertoPorAdminId;
         this.saldoInicial = saldoInicial;
@@ -98,6 +103,10 @@ public class Caixa {
 
     public UUID getId() {
         return id;
+    }
+
+    public UUID getEventoId() {
+        return eventoId;
     }
 
     public UUID getOperadorId() {
