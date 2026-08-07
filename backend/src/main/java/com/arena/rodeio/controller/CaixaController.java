@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.arena.rodeio.dto.AberturaCaixaRequest;
 import com.arena.rodeio.dto.CaixaResponse;
 import com.arena.rodeio.dto.FecharCaixaRequest;
 import com.arena.rodeio.dto.SangriaRequest;
@@ -46,21 +45,6 @@ public class CaixaController {
     public CaixaController(CaixaService caixaService, VendaService vendaService) {
         this.caixaService = caixaService;
         this.vendaService = vendaService;
-    }
-
-    /**
-     * Abre um caixa PARA um operador escolhido pelo Admin. O dono do caixa
-     * (request.operadorId) nunca é quem chama este endpoint.
-     */
-    @PostMapping("/abrir")
-    @PreAuthorize("hasRole('MASTER_ADMIN')")
-    public ResponseEntity<CaixaResponse> abrir(
-            @AuthenticationPrincipal Jwt jwt,
-            @Valid @RequestBody AberturaCaixaRequest request) {
-        var caixa = caixaService.abrir(usuarioId(jwt), request);
-        return ResponseEntity
-            .created(URI.create("/api/caixas/" + caixa.id()))
-            .body(caixa);
     }
 
     /**

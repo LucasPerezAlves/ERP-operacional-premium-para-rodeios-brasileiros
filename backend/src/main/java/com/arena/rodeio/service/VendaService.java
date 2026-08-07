@@ -50,7 +50,7 @@ public class VendaService {
         // Soma no banco já enxerga a venda recém-persistida (flush automático
         // do Hibernate antes de queries sobre a mesma entidade).
         var saldoEmEspecie = caixaService.calcularSaldoEmEspecie(caixa);
-        var nivelAlerta = caixaService.avaliarNivelAlerta(caixa.getOperadorId(), saldoEmEspecie);
+        var nivelAlerta = caixaService.avaliarNivelAlerta(caixa, saldoEmEspecie);
 
         return VendaResponse.from(venda, saldoEmEspecie, nivelAlerta);
     }

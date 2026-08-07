@@ -11,8 +11,6 @@ import com.arena.rodeio.model.StatusCaixa;
 
 public interface CaixaRepository extends JpaRepository<Caixa, UUID> {
 
-    boolean existsByOperadorIdAndStatus(UUID operadorId, StatusCaixa status);
-
     Optional<Caixa> findByOperadorIdAndStatus(UUID operadorId, StatusCaixa status);
 
     /** Usado pela tela Gerenciamento de Equipe do Admin (status de todo mundo). */
