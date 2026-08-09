@@ -109,7 +109,16 @@ public class ValorHoraService {
             return;
         }
 
-        ativoAtual.ifPresent(ConfiguracaoValorHora::encerrar);
+        ativoAtual.ifPresent(configAtiva -> {
+            configAtiva.encerrar();
+            // O ActionQueue do Hibernate executa INSERTs antes de UPDATEs no
+            // flush da transação. Sem forçar o flush aqui, a linha nova
+            // (ativo=true) entraria ANTES de a antiga ser desativada, e as duas
+            // coexistiriam ativas por um instante — o suficiente para violar
+            // ux_valor_hora_global_ativo/ux_valor_hora_area_ativo (009.sql) e
+            // derrubar a requisição inteira com 500.
+            repository.flush();
+        });
         repository.save(new ConfiguracaoValorHora(escopo, area, novoValor, adminId));
     }
 
