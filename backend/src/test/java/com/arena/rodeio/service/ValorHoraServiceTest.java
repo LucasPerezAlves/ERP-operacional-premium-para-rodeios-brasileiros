@@ -178,4 +178,43 @@ class ValorHoraServiceTest {
         assertThat(resultado).isPresent();
         assertThat(resultado.get()).isEqualByComparingTo("18.00");
     }
+
+    /**
+     * Regressão: alterar um valor que já tinha configuração ativa devolvia 500
+     * (viola ux_valor_hora_global_ativo). O ActionQueue do Hibernate executa
+     * INSERTs antes de UPDATEs, então a linha nova entrava antes de a antiga
+     * ser desativada e as duas coexistiam ativas.
+     *
+     * Este teste trava a ORDEM das operações — que é onde mora a correção.
+     * Um mock não tem ActionQueue, então nenhum teste unitário conseguiria
+     * reproduzir a violação em si; o que dá para garantir aqui é que o flush
+     * acontece entre encerrar e inserir. A validação de que o 500 sumiu foi
+     * feita contra o banco real.
+     */
+    @Test
+    void salvar_desativaOValorAntigoAntesDeInserirONovo() {
+        var globalAntigo = new ConfiguracaoValorHora(EscopoValorHora.GLOBAL, null, new BigDecimal("18.00"), adminId);
+        when(repository.findByEscopoAndAtivoTrue(EscopoValorHora.GLOBAL)).thenReturn(List.of(globalAntigo));
+        when(repository.findByEscopoAndAtivoTrue(EscopoValorHora.AREA)).thenReturn(List.of());
+
+        service.salvar(adminId, new SalvarValorHoraRequest(new BigDecimal("25.00"), List.of()));
+
+        assertThat(globalAntigo.isAtivo()).isFalse();
+
+        var ordem = org.mockito.Mockito.inOrder(repository);
+        ordem.verify(repository).flush();
+        ordem.verify(repository).save(any(ConfiguracaoValorHora.class));
+    }
+
+    /** Sem configuração anterior não há o que desativar — o flush extra seria desperdício. */
+    @Test
+    void salvar_naoForcaFlushQuandoNaoHaValorAtivoAnterior() {
+        when(repository.findByEscopoAndAtivoTrue(EscopoValorHora.GLOBAL)).thenReturn(List.of());
+        when(repository.findByEscopoAndAtivoTrue(EscopoValorHora.AREA)).thenReturn(List.of());
+
+        service.salvar(adminId, new SalvarValorHoraRequest(new BigDecimal("25.00"), List.of()));
+
+        verify(repository, never()).flush();
+        verify(repository).save(any(ConfiguracaoValorHora.class));
+    }
 }
