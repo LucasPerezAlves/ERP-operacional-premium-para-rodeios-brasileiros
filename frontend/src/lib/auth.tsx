@@ -100,12 +100,19 @@ interface AuthContextValue {
   perfil: PerfilUsuario | null;
   /** true enquanto a sessão persistida ainda está sendo restaurada. */
   carregando: boolean;
+  /**
+   * Lê o perfil do usuário recém-autenticado e já o publica no contexto —
+   * o login usa isto em vez de uma consulta própria, para que a regra de
+   * aprovação exista num lugar só.
+   */
+  carregarPerfil: (userId: string, email: string) => Promise<PerfilUsuario | null>;
   sair: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue>({
   perfil: null,
   carregando: true,
+  carregarPerfil: async () => null,
   sair: async () => {},
 });
 
@@ -152,13 +159,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  async function carregarPerfil(userId: string, email: string) {
+    const carregado = await buscarPerfil(userId, email);
+    setPerfil(carregado);
+    return carregado;
+  }
+
   async function sair() {
     await getSupabase().auth.signOut();
     setPerfil(null);
   }
 
   return (
-    <AuthContext.Provider value={{ perfil, carregando, sair }}>
+    <AuthContext.Provider value={{ perfil, carregando, carregarPerfil, sair }}>
       {children}
     </AuthContext.Provider>
   );

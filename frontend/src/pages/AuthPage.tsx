@@ -14,7 +14,7 @@ import {
   getSupabase,
   isSupabaseConfigured,
 } from "../lib/supabase";
-import { rotaDoPerfil, useAuth, type PerfilAcesso } from "../lib/auth";
+import { rotaDoPerfil, useAuth } from "../lib/auth";
 import { enviarFotoCadastro } from "../lib/upload";
 import {
   CameraIcon,
@@ -479,7 +479,7 @@ function useAuthFormTransition(mode: AuthMode): AuthFormTransition {
 
 export default function AuthPage() {
   const navigate = useNavigate();
-  const { perfil } = useAuth();
+  const { perfil, carregarPerfil } = useAuth();
   const grainFilterId = useId().replace(/:/g, "");
 
   const [mode, setMode] = useState<AuthMode>("login");
@@ -617,31 +617,24 @@ export default function AuthPage() {
       }
 
       // Senha correta não basta: o perfil precisa estar APROVADO pela gerência.
-      const { data: dadosPerfil, error: perfilError } = await supabase
-        .from("perfis_funcionarios")
-        .select("status_aprovacao, perfil_acesso")
-        .eq("id", data.user.id)
-        .single();
+      const perfilCarregado = await carregarPerfil(data.user.id, data.user.email ?? "");
 
-      const statusAprovacao: string | undefined = dadosPerfil?.status_aprovacao;
-
-      if (perfilError || statusAprovacao !== "APROVADO") {
+      if (perfilCarregado?.statusAprovacao !== "APROVADO") {
         await supabase.auth.signOut();
         setStatus({
           kind: "failed",
           message:
-            statusAprovacao === "REJEITADO"
+            perfilCarregado?.statusAprovacao === "REJEITADO"
               ? "Seu cadastro foi recusado pela gerência."
               : "Sua entrada ainda não foi autorizada pela gerência.",
         });
         return;
       }
 
-      // RBAC: cada nível de acesso tem o seu painel.
-      const perfilAcesso = (dadosPerfil?.perfil_acesso ?? "OPERADOR") as PerfilAcesso;
+      // O redirecionamento fica com o efeito que observa `perfil`: navegar
+      // daqui poderia chegar ao ProtectedRoute antes de o contexto atualizar.
       setPassword("");
       setConfirmPassword("");
-      navigate(rotaDoPerfil(perfilAcesso), { replace: true });
     } catch (exception) {
       const message =
         exception instanceof Error ? exception.message : String(exception);
