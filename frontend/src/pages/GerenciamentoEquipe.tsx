@@ -44,13 +44,13 @@ function PainelRecolhimento({
   if (operadores.length === 0) return null;
 
   return (
-    <section className="mt-6 rounded-xl border border-gold-500/30 bg-wood-900 p-5 shadow-arena">
+    <section className="mt-6 quadro rounded-xl border-gold-500/40 p-5">
       <h3 className="font-display text-xl text-gold-300">Recolhimento recomendado</h3>
       <p className="mt-1 text-sm text-leather-300">
         Numerário elevado ou crítico nestes caixas — a venda continua liberada normalmente.
       </p>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {operadores.map((operador) => (
           <div
             key={operador.id}
@@ -64,10 +64,10 @@ function PainelRecolhimento({
                   {operador.areaTrabalho || "Área não informada"}
                 </p>
               </div>
-              <p className="num-tabular shrink-0 text-lg font-bold text-gold-200">
-                {formatarCentavos(operador.saldoAtualCentavos)}
-              </p>
             </div>
+            <p className="num-tabular text-2xl font-bold text-gold-200">
+              {formatarCentavos(operador.saldoAtualCentavos)}
+            </p>
             <SeloNumerario nivel={operador.nivelAlerta} />
             <Botao
               variante="couro"
@@ -333,7 +333,7 @@ export default function GerenciamentoEquipe() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-2xl text-gold-300 md:text-3xl">Equipe do evento</h1>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {!carregando && (
             <p className="num-tabular text-sm text-steel-400">
               {operadores.length} de {totalOperadores} operador(es)
@@ -417,11 +417,11 @@ export default function GerenciamentoEquipe() {
       {carregando ? (
         <Carregando rotulo="Carregando equipe..." />
       ) : operadores.length === 0 ? (
-        <div className="mt-8 rounded-xl border border-leather-600/40 bg-wood-900 p-8 text-center text-leather-300">
+        <div className="mt-8 quadro rounded-xl p-8 text-center text-leather-300">
           Nenhum operador encontrado com esses filtros.
         </div>
       ) : (
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {operadores.map((operador) => (
             <OperadorCard
               key={operador.id}

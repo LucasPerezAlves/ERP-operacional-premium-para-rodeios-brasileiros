@@ -19,7 +19,7 @@ function ScorecardCard({ operador }: { operador: OperadorScorecard }) {
       : "text-rust-300";
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-leather-600/40 bg-wood-900 p-5 shadow-arena">
+    <div className="flex flex-col gap-4 quadro rounded-xl p-5">
       <div className="flex items-center gap-4">
         <Avatar nome={operador.nome} fotoUrl={operador.fotoUrl} />
         <div className="min-w-0 flex-1">
@@ -128,17 +128,17 @@ export default function AdminScorecard() {
       {carregando ? (
         <Carregando rotulo="Carregando histórico..." />
       ) : operadores.length === 0 ? (
-        <div className="mt-8 flex items-center gap-3 rounded-xl border border-leather-600/40 bg-wood-900 p-8 text-leather-300">
+        <div className="mt-8 flex items-center gap-3 quadro rounded-xl p-8 text-leather-300">
           <PlacaIcon className="h-5 w-5 shrink-0 text-steel-400" />
           Nenhum caixa fechado ainda — o scorecard aparece a partir do primeiro fechamento.
         </div>
       ) : operadoresFiltrados.length === 0 ? (
-        <div className="mt-8 flex items-center gap-3 rounded-xl border border-leather-600/40 bg-wood-900 p-8 text-leather-300">
+        <div className="mt-8 flex items-center gap-3 quadro rounded-xl p-8 text-leather-300">
           <PlacaIcon className="h-5 w-5 shrink-0 text-steel-400" />
           Nenhum operador com fechamentos nessa área.
         </div>
       ) : (
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {operadoresFiltrados.map((operador) => (
             <ScorecardCard key={operador.id} operador={operador} />
           ))}

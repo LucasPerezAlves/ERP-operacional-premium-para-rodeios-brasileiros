@@ -1,16 +1,28 @@
 import { Link } from "react-router-dom";
+import { useAcessoPainel } from "../../hooks/useAcessoPainel";
 
-/** Rodapé da Landing: logo pequeno, copyright, link "Entrar". */
+const LINK =
+  "flex min-h-11 items-center font-bold text-wood-800 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-leather-500/50";
+
+/** Rodapé em esmalte claro, como a placa: a logo verde fica direto nele. */
 export default function LandingFooter() {
+  const acesso = useAcessoPainel();
+
   return (
-    <footer className="border-t border-leather-700/40 bg-arena-950 px-4 py-8 sm:px-8">
-      <div className="mx-auto flex max-w-5xl flex-col items-center gap-3 text-center sm:flex-row sm:justify-between sm:text-left">
-        <img src="/images/logo-1.png" alt="Velho Promoções" className="h-7 w-auto object-contain" />
-        <p className="text-xs text-leather-400">
+    <footer className="border-t-[10px] border-leather-600 bg-placa py-7 text-[15px] text-wood-800">
+      <div className="mx-auto flex max-w-[1160px] flex-wrap items-center gap-x-8 gap-y-3 px-5 md:px-10">
+        <img src="/images/logo-1.png" alt="Velho Promoções" className="h-[62px] w-auto object-contain" />
+        <p className="w-full md:mr-auto md:w-auto">
           © {new Date().getFullYear()} Velho Promoções. Todos os direitos reservados.
         </p>
-        <Link to="/auth" className="text-xs font-semibold text-gold-300 hover:text-gold-200">
-          Entrar
+        <a href="/#agenda" className={LINK}>
+          Agenda
+        </a>
+        <a href="/#sobre" className={LINK}>
+          Quem somos
+        </a>
+        <Link to={acesso.rota} className={LINK}>
+          {acesso.rotulo}
         </Link>
       </div>
     </footer>

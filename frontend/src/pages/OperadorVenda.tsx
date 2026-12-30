@@ -35,6 +35,9 @@ const COMBOS: ComboItem[] = [
   { rotulo: "Espetinho", valorCentavos: 1500 },
 ];
 
+/** Cortes diferentes da mesma madeira, para a vitrine não repetir o veio. */
+const VEIOS = ["", "tabua-2", "tabua-3", "tabua-4", "tabua-5"];
+
 const VALOR_POR_ROTULO = new Map(COMBOS.map((item) => [item.rotulo, item.valorCentavos]));
 
 const FORMAS: Array<{ valor: FormaPagamento; rotulo: string }> = [
@@ -120,9 +123,9 @@ export default function OperadorVenda() {
         </Alerta>
       )}
 
-      <div className="select-none">
+      <div className="select-none pb-24">
         {/* Barra de status do caixa */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-leather-600/40 bg-wood-900 px-6 py-4 shadow-arena">
+        <div className="flex flex-wrap items-center justify-between gap-4 quadro rounded-xl px-6 py-4">
           <div className="flex flex-wrap items-center gap-3">
             <SeloCaixa aberto saldoCentavos={undefined} />
             <SeloNumerario nivel={caixa.nivelAlerta} />
@@ -169,17 +172,17 @@ export default function OperadorVenda() {
 
               {/* Grid de Combo-Click com contador por item */}
               <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                {COMBOS.map((item) => {
+                {COMBOS.map((item, indice) => {
                   const quantidade = quantidadePorRotulo.get(item.rotulo) ?? 0;
                   return (
                     <button
                       key={item.rotulo}
                       type="button"
                       onClick={() => setItens((atual) => [...atual, item.rotulo])}
-                      className={`relative min-h-28 touch-manipulation rounded-xl border-2 p-3 text-center transition-transform duration-100 ease-couro active:scale-95 ${
+                      className={`tabua ${VEIOS[indice % VEIOS.length]} min-h-32 touch-manipulation rounded-xl border-2 px-2 pb-3 pt-8 text-center transition-transform duration-100 ease-couro focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/50 active:translate-y-1 active:shadow-none ${
                         item.combo
-                          ? "costura border-gold-500/60 bg-wood-800"
-                          : "border-leather-600/50 bg-wood-900 hover:border-gold-500"
+                          ? "border-gold-400"
+                          : "border-transparent hover:border-gold-500"
                       }`}
                     >
                       {quantidade > 0 && (
@@ -188,14 +191,14 @@ export default function OperadorVenda() {
                         </span>
                       )}
                       {item.combo && (
-                        <span className="absolute right-2 top-2 rounded-md bg-gold-400 px-2 py-0.5 text-[11px] font-black uppercase tracking-wide text-wood-950">
+                        <span className="absolute right-2 top-2 rounded-md bg-gold-400 px-2 py-0.5 text-xs font-bold text-wood-950">
                           Combo
                         </span>
                       )}
-                      <span className="block text-xl font-bold leading-tight text-leather-200">
+                      <span className="block text-[17px] font-bold leading-tight text-lona-50 sm:text-xl">
                         {item.rotulo}
                       </span>
-                      <span className="num-tabular mt-1 block text-2xl font-bold text-gold-300">
+                      <span className="num-tabular mt-1 block text-2xl font-bold text-gold-200">
                         {formatarCentavos(item.valorCentavos)}
                       </span>
                     </button>
@@ -263,7 +266,7 @@ export default function OperadorVenda() {
               {etapa.venda.trocoCentavos !== null && (
                 <div className="material-rotulo mt-6 rounded-xl bg-arena-900 p-8">
                   <p className="text-xl font-semibold text-leather-300">Troco a devolver</p>
-                  <p className="num-tabular font-display text-8xl leading-none tracking-tight text-campo-300 md:text-9xl">
+                  <p className="num-tabular font-display text-[13vw] leading-none tracking-tight text-campo-300 sm:text-8xl md:text-9xl">
                     {formatarCentavos(etapa.venda.trocoCentavos)}
                   </p>
                 </div>
@@ -272,7 +275,7 @@ export default function OperadorVenda() {
               <Botao
                 variante="latao"
                 tamanho="pdv"
-                className="mt-8 w-full font-display tracking-widest"
+                className="mt-8 w-full font-display"
                 onClick={() => setEtapa({ nome: "vitrine" })}
               >
                 Nova Venda

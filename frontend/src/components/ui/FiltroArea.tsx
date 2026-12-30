@@ -13,9 +13,9 @@ export default function FiltroArea({
       type="button"
       aria-pressed={ativo}
       onClick={onClick}
-      className={`whitespace-nowrap rounded-md border px-4 py-2 text-sm font-semibold transition-colors duration-150 ease-couro ${
+      className={`min-h-11 whitespace-nowrap rounded-md border-2 px-4 py-2 text-sm font-semibold transition-colors duration-150 ease-couro ${
         ativo
-          ? "border-gold-500 bg-gold-500/15 text-gold-300"
+          ? "border-gold-400 bg-gold-400 text-wood-950"
           : "border-leather-600/50 text-leather-300 hover:border-gold-500 hover:text-gold-300"
       }`}
     >

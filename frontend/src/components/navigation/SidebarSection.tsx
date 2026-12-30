@@ -18,7 +18,7 @@ export default function SidebarSection({
   return (
     <div className={`border-t border-dashed border-leather-600/40 pt-3 ${className}`}>
       {rotulo && !recolhida && (
-        <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-steel-500">
+        <p className="px-3 pb-2 text-[13px] font-semibold text-steel-300">
           {rotulo}
         </p>
       )}

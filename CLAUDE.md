@@ -233,6 +233,14 @@ leitura de vendas por foto) foram removidos definitivamente, não adiados.
 
 ## Linguagem Visual e Experiência do Usuário (Rodeio Premium)
 
+> **Decisão confirmada (2026-12-29): direção visual "Porteira" no sistema
+> inteiro.** Site público e painel passam a ter uma identidade só: madeira de
+> galpão, couro, latão e a logo verde da Velho Promoções sempre sobre placa
+> clara. A referência é o rodeio do Sul do Brasil; as marcas americanas
+> listadas em "Referências Visuais" abaixo deixam de guiar telas novas. Regras
+> e peças em `DESIGN-SYSTEM.md` § Direção Porteira, que prevalece em caso de
+> conflito.
+
 O sistema "Controle da Arena" NÃO deve seguir a estética padrão de dashboards
 SaaS, fintechs ou templates genéricos de Tailwind/Shadcn.
 

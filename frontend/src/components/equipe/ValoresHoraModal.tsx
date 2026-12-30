@@ -235,7 +235,7 @@ export default function ValoresHoraModal({ onFechar }: { onFechar: () => void })
                     {item.areaTrabalho ?? "Valor Padrão (Global)"}
                   </span>
                   {item.ativo && (
-                    <span className="rounded-full bg-campo-500/20 px-2 py-0.5 text-[11px] font-semibold text-campo-300">
+                    <span className="rounded-md bg-campo-500/20 px-2 py-0.5 text-[11px] font-semibold text-campo-300">
                       Vigente
                     </span>
                   )}

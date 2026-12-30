@@ -6,29 +6,33 @@ export interface KpiItem {
   icone: ComponentType<{ className?: string }>;
 }
 
-/** Linha de 4 indicadores derivados — nunca persistidos, sempre calculados na hora. */
+/**
+ * Linha de 4 indicadores derivados — nunca persistidos, sempre calculados na
+ * hora. Uma tábua só, dividida por sulcos: lê-se como um quadro de avisos da
+ * cancha, não como quatro cards soltos.
+ */
 export default function DashboardKPIRow({ itens }: { itens: KpiItem[] }) {
   return (
-    <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {itens.map((item) => {
+    <dl className="tabua mt-8 grid grid-cols-2 lg:grid-cols-4">
+      {itens.map((item, indice) => {
         const Icone = item.icone;
         return (
           <div
             key={item.rotulo}
-            className="flex items-center gap-4 rounded-xl border border-leather-600/40 bg-wood-900 p-5 shadow-arena"
+            className={`flex flex-col gap-1 border-arena-950/80 px-4 py-4 sm:px-5 sm:py-5 ${
+              indice % 2 === 1 ? "border-l-2" : ""
+            } ${indice >= 2 ? "border-t-2 lg:border-t-0" : ""} ${indice === 2 ? "lg:border-l-2" : ""}`}
           >
-            <Icone className="h-8 w-8 shrink-0 text-gold-400" />
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wide text-steel-400">
-                {item.rotulo}
-              </p>
-              <p className="num-tabular truncate text-xl font-bold text-leather-200">
-                {item.valor}
-              </p>
-            </div>
+            <dt className="flex items-start gap-2 text-sm font-medium leading-snug text-lona-100">
+              <Icone className="mt-px h-[18px] w-[18px] shrink-0 text-gold-300" />
+              {item.rotulo}
+            </dt>
+            <dd className="num-tabular mt-auto truncate text-xl font-bold text-lona-50 sm:text-3xl">
+              {item.valor}
+            </dd>
           </div>
         );
       })}
-    </div>
+    </dl>
   );
 }

@@ -2,8 +2,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 /**
  * Diálogo padrão do sistema (DESIGN-SYSTEM.md § Diálogos):
- * superfície SÓLIDA de madeira (glassmorphism proibido), overlay opaco,
- * max-h com scroll interno, focus trap, Escape fecha e o foco volta ao
+ * quadro SÓLIDO com cabeçalho em tábua pregada, overlay opaco, max-h com
+ * scroll só no corpo (o título fica sempre à vista), focus trap, Escape fecha e o foco volta ao
  * elemento que abriu o modal.
  */
 export default function Modal({
@@ -76,11 +76,13 @@ export default function Modal({
       <div
         ref={painelRef}
         tabIndex={-1}
-        className={`w-full ${larguraMax} max-h-[90dvh] overflow-y-auto rounded-xl border border-leather-600/50 bg-wood-800 p-6 shadow-arena outline-none animate-fade-in-up`}
+        className={`w-full ${larguraMax} flex max-h-[90dvh] origin-top flex-col overflow-hidden rounded-xl border-2 border-leather-600 bg-wood-900 shadow-arena outline-none animate-tabua-cai`}
         onClick={(evento) => evento.stopPropagation()}
       >
-        <h3 className="font-display text-2xl text-gold-300">{titulo}</h3>
-        {children}
+        <h3 className="tabua pregos shrink-0 px-8 py-4 font-display text-2xl text-gold-200">
+          {titulo}
+        </h3>
+        <div className="overflow-y-auto px-6 pb-6 pt-3">{children}</div>
       </div>
     </div>
   );

@@ -150,14 +150,17 @@ export function CameraIcon({ className = "h-5 w-5" }: { className?: string }) {
   );
 }
 
-/** Crachá — campo Área de Trabalho. */
-export function BadgeIcon({ className = "h-5 w-5" }: { className?: string }) {
+/** Galpão — volta ao site público. */
+export function GalpaoIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden>
-      <rect x={4} y={5.5} width={16} height={14} rx={2} stroke="currentColor" strokeWidth={1.8} />
-      <path d="M9 5.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1.5" stroke="currentColor" strokeWidth={1.8} />
-      <circle cx={12} cy={12} r={2.3} stroke="currentColor" strokeWidth={1.8} />
-      <path d="M8.5 17c.6-1.6 2-2.5 3.5-2.5s2.9.9 3.5 2.5" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" />
+      <path
+        d="M3.5 11 12 4.5l8.5 6.5M5.5 9.7V19.5h13V9.7M9.5 19.5V14h5v5.5"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
