@@ -76,6 +76,14 @@ export default {
           400: "#719551",
           300: "#94b278",
         },
+        // Lona clara — texto sobre tábua (wood/leather não dão contraste nela)
+        lona: { 50: "#fff3dc", 100: "#f0dcc2" },
+        // Esmalte da placa da marca: ÚNICO fundo permitido para a logo verde
+        placa: "#f2efe4",
+        // Madeira queimada pelo ferro: traço e texto sobre a tábua clara
+        ferro: "#160a04",
+        // Ferro em brasa — EXCLUSIVO de marcas de ferro (atalhos e navegação)
+        brasa: { 500: "#f0641e", 300: "#ffb066" },
         // Vinho de lampião — EXCLUSIVO para destrutivo e SOS
         bordo: {
           950: "#250b0a",
@@ -88,9 +96,15 @@ export default {
           200: "#e2a196",
         },
       },
+      // Direção "Porteira": tábua cortada no serrote, não cartão de app.
+      // Raios quase retos em todo o sistema (rounded-full continua circular).
+      borderRadius: { sm: "1px", md: "2px", lg: "3px", xl: "4px" },
+      backgroundImage: {
+        madeira: "url('/images/porteira/madeira.webp')",
+        parede: "url('/images/porteira/parede.webp')",
+        tabua: "url('/images/porteira/tabua.webp')",
+      },
       boxShadow: {
-        // Brilho quente de holofote sobre o CTA dourado
-        spotlight: "0 0 24px -4px rgba(212, 175, 55, 0.45)",
         arena: "0 24px 60px -20px rgba(0, 0, 0, 0.85)",
       },
       keyframes: {
@@ -108,17 +122,6 @@ export default {
         "lasso-spin": {
           "0%": { transform: "rotate(0deg)" },
           "100%": { transform: "rotate(360deg)" },
-        },
-        // Ferradura pulsando (estado de sucesso)
-        "horseshoe-pulse": {
-          "0%, 100%": { transform: "scale(1)", opacity: "1" },
-          "50%": { transform: "scale(1.12)", opacity: "0.75" },
-        },
-        // Oscilação sutil do holofote sobre a arena
-        "spotlight-flicker": {
-          "0%, 100%": { opacity: "0.9" },
-          "45%": { opacity: "0.72" },
-          "55%": { opacity: "0.84" },
         },
         // Entrada do cartão de autenticação
         "fade-in-up": {
@@ -164,6 +167,17 @@ export default {
           "60%": { opacity: "1", transform: "translateY(1px) scale(1.01)" },
           "100%": { opacity: "1", transform: "translateY(0) scale(1)" },
         },
+        // Ferro em brasa esfriando até o latão: item de navegação recém-ativado
+        "ferro-esfria": {
+          "0%": { color: "#ffb066" },
+          "35%": { color: "#f0641e" },
+          "100%": { color: "#d4af37" },
+        },
+        // Tábua pendurada caindo no lugar: modais, detalhes e linhas de agenda
+        "tabua-cai": {
+          "0%": { opacity: "0", transform: "perspective(900px) rotateX(-62deg)" },
+          "100%": { opacity: "1", transform: "perspective(900px) rotateX(0)" },
+        },
         // Porteira deslizando: entrada do drawer de navegação no mobile
         "porteira-abre": {
           "0%": { transform: "translateX(-100%)" },
@@ -173,8 +187,6 @@ export default {
       animation: {
         "dust-rise": "dust-rise 14s linear infinite",
         "lasso-spin": "lasso-spin 1.1s linear infinite",
-        "horseshoe-pulse": "horseshoe-pulse 2.2s ease-in-out infinite",
-        "spotlight-flicker": "spotlight-flicker 7s ease-in-out infinite",
         "fade-in-up": "fade-in-up 0.5s ease-out both",
         "grain-drift": "grain-drift 9s ease-in-out infinite",
         "brilho-metalico": "brilho-metalico 0.7s ease-out both",
@@ -182,6 +194,8 @@ export default {
         "ferradura-acende": "ferradura-acende 0.5s ease-out both",
         "pulso-latao": "pulso-latao 2.4s ease-in-out infinite",
         "malote-guarda": "malote-guarda 0.45s cubic-bezier(0.32, 0.72, 0, 1) both",
+        "ferro-esfria": "ferro-esfria 0.5s ease-out both",
+        "tabua-cai": "tabua-cai 0.42s cubic-bezier(0.32, 0.72, 0, 1) backwards",
         "porteira-abre": "porteira-abre 0.3s cubic-bezier(0.32, 0.72, 0, 1) both",
       },
       // Curvas de transição customizadas (ver DESIGN-SYSTEM.md § Animação)

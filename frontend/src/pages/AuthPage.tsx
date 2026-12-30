@@ -26,6 +26,8 @@ import {
 } from "../components/icons";
 import Alerta from "../components/ui/Alerta";
 import Botao from "../components/ui/Botao";
+import PlacaMarca from "../components/ui/PlacaMarca";
+import Porteira, { prepararPorteira } from "../components/ui/Porteira";
 import { SucessoOperacional } from "../components/ui/interacoes";
 
 // ---------------------------------------------------------------------------
@@ -175,12 +177,12 @@ function GrainFilterDefs({ filterId }: { filterId: string }) {
 function ArenaBackdrop({ filterId }: { filterId: string }) {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-      {/* Base: madeira profunda da arena, sem preto puro */}
-      <div className="absolute inset-0 bg-gradient-to-b from-arena-900 via-arena-950 to-arena-950" />
-      {/* Holofote quente oscilando sobre a arena */}
-      <div className="absolute inset-0 animate-spotlight-flicker bg-[radial-gradient(ellipse_60%_45%_at_50%_0%,rgba(212,175,55,0.14),transparent_70%)]" />
-      {/* Vinheta lateral para afunilar o olhar no cartão */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_90%_80%_at_50%_60%,transparent_40%,rgba(0,0,0,0.6)_100%)]" />
+      {/* Cancha acesa lá dentro: aparece pelas frestas da porteira fechada */}
+      <div className="absolute inset-0 bg-[radial-gradient(90%_70%_at_50%_70%,#7a4a1f_0%,#3a2110_40%,#120b06_78%,#0c0906_100%)]" />
+      {/* Porteira fechada: só abre depois do login aprovado */}
+      <Porteira />
+      {/* Penumbra: tira o contraste das varas atrás do cartão */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_80%_at_50%_50%,rgba(12,9,6,0.86),rgba(12,9,6,0.5)_100%)]" />
       {/* Textura de ruído orgânico (couro cru / poeira), opacidade via CSS var */}
       <div
         className="animate-grain-drift absolute inset-0 mix-blend-overlay opacity-[var(--grain-opacity)]"
@@ -414,7 +416,7 @@ function ModeSwitcher({
     <div className="relative mb-8 grid grid-cols-2 rounded-lg border border-leather-700/80 bg-arena-950/80 p-1">
       <span
         aria-hidden
-        className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-md bg-gradient-to-b from-gold-400 to-gold-600 shadow-spotlight transition-transform duration-300 ease-label ${pillPosition}`}
+        className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-md bg-gold-400 transition-transform duration-300 ease-label ${pillPosition}`}
       />
       <button
         type="button"
@@ -516,9 +518,14 @@ export default function AuthPage() {
     return () => observer.disconnect();
   }, [mode]);
 
+  // Só o login feito agora abre a porteira na chegada ao painel; F5 e
+  // retorno com sessão ativa entram direto, sem esperar animação.
+  const acabouDeEntrar = useRef(false);
+
   // Sessão já ativa e aprovada (ex.: F5 ou retorno ao site) → direto ao painel
   useEffect(() => {
     if (perfil && perfil.statusAprovacao === "APROVADO") {
+      if (acabouDeEntrar.current) prepararPorteira();
       navigate(rotaDoPerfil(perfil.perfilAcesso), { replace: true });
     }
   }, [perfil, navigate]);
@@ -617,9 +624,11 @@ export default function AuthPage() {
       }
 
       // Senha correta não basta: o perfil precisa estar APROVADO pela gerência.
+      acabouDeEntrar.current = true;
       const perfilCarregado = await carregarPerfil(data.user.id, data.user.email ?? "");
 
       if (perfilCarregado?.statusAprovacao !== "APROVADO") {
+        acabouDeEntrar.current = false;
         await supabase.auth.signOut();
         setStatus({
           kind: "failed",
@@ -679,11 +688,6 @@ export default function AuthPage() {
               aria-hidden={isFlipped}
             >
               <fieldset disabled={isFlipped} className="contents border-0 p-0">
-                <img
-                  src="/images/logo-1.png"
-                  alt="Velho Promoções"
-                  className="mx-auto h-20 w-auto object-contain sm:h-24"
-                />
                 <FloatingInput
                   id="login-email"
                   label="E-mail"
@@ -714,7 +718,7 @@ export default function AuthPage() {
                   type="submit"
                   variante="latao"
                   tamanho="lg"
-                  className="mt-2 w-full font-display text-sm tracking-widest"
+                  className="mt-2 w-full font-display"
                   carregando={isLoading && !isFlipped}
                 >
                   Entrar na Arena
@@ -795,7 +799,7 @@ export default function AuthPage() {
                   type="submit"
                   variante="latao"
                   tamanho="lg"
-                  className="mt-2 w-full font-display text-sm tracking-widest"
+                  className="mt-2 w-full font-display"
                   carregando={isLoading && isFlipped}
                 >
                   Registrar Peão
@@ -816,22 +820,21 @@ export default function AuthPage() {
 
       <main className="relative z-10 w-full max-w-md animate-fade-in-up">
         {/* Cabeçalho da marca */}
-        <header className="mb-8 text-center">
-          <h1 className="font-display text-4xl tracking-wide text-gold-400 drop-shadow-[0_2px_16px_rgba(212,175,55,0.4)]">
-            CONTROLE DA ARENA
+        <header className="mb-7 flex flex-col items-center text-center">
+          <PlacaMarca balanca alturaLogo="h-[72px] sm:h-20" className="px-6 py-4" />
+          <h1 className="mt-6 font-display text-3xl text-gold-200 sm:text-4xl">
+            Controle da Arena
           </h1>
-          <p className="mt-2 text-sm uppercase tracking-[0.3em] text-leather-400">
-            Gestão Financeira de Rodeio
-          </p>
+          <p className="mt-1 text-[15px] text-lona-100">Gestão financeira de rodeio</p>
         </header>
 
         {/* Cartão "Porteira": madeira sólida com borda metálica desgastada
             (dívida de glassmorphism quitada — superfície 100% opaca) */}
-        <div className="shadow-porteira rounded-xl border border-leather-600/50 bg-wood-900 p-8">
+        <div className="quadro rounded-xl !border-2 !border-leather-600 p-6 sm:p-8">
           {cardContent}
         </div>
 
-        <footer className="mt-6 text-center text-xs text-leather-400">
+        <footer className="mt-6 text-center text-sm text-leather-200">
           Acesso restrito à equipe do evento.
         </footer>
       </main>

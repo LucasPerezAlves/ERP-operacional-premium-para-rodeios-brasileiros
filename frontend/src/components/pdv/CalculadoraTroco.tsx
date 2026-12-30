@@ -89,7 +89,7 @@ export default function CalculadoraTroco({
         </p>
         <p className="mt-2 text-xl font-semibold text-leather-300">Troco a devolver</p>
         <p
-          className={`num-tabular font-display text-8xl leading-none tracking-tight ${
+          className={`num-tabular font-display text-[13vw] leading-none sm:text-8xl tracking-tight ${
             suficiente ? "text-campo-300" : "text-rust-300"
           }`}
         >
@@ -105,7 +105,7 @@ export default function CalculadoraTroco({
       <Botao
         variante="latao"
         tamanho="pdv"
-        className="mt-6 w-full font-display tracking-widest"
+        className="mt-6 w-full font-display"
         disabled={!suficiente}
         carregando={enviando}
         onClick={() => onConfirmar(recebidoCentavos)}

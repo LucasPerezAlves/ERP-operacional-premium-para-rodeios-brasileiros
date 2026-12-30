@@ -15,38 +15,27 @@
 
 @layer components {
   /**
-   * Botão skeuomórfico "porteira de metal": sombra interna clara no topo
-   * simulando volume + afundamento físico real no :active (não apenas
-   * escala — translateY + redução de sombra externa).
+   * Latão da porteira: chapa lisa com filete claro em cima e aba escura
+   * embaixo. No :active a aba some e a peça afunda 3px (volume real, sem
+   * gradiente).
    */
   .btn-skeuo {
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 221, 150, 0.4),
-      inset 0 -4px 8px 0 rgba(0, 0, 0, 0.45),
-      0 12px 24px -8px rgba(0, 0, 0, 0.75);
+      inset 0 2px 0 0 theme("colors.gold.200"),
+      inset 0 -4px 0 0 theme("colors.gold.700"),
+      0 6px 14px -6px rgba(0, 0, 0, 0.8);
     transition:
       transform 120ms cubic-bezier(0.4, 0, 0.2, 1),
-      box-shadow 120ms cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow 120ms cubic-bezier(0.4, 0, 0.2, 1),
+      background-color 160ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .btn-skeuo:active:not(:disabled) {
     transform: translateY(3px);
     box-shadow:
-      inset 0 2px 6px 0 rgba(0, 0, 0, 0.55),
-      0 3px 8px -4px rgba(0, 0, 0, 0.6);
-  }
-
-  /**
-   * Borda "metálica desgastada" âmbar do cartão Porteira: em vez de um
-   * border-color plano, empilha reflexo superior + sombra interna inferior
-   * + fio âmbar + sombra de profundidade externa.
-   */
-  .shadow-porteira {
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 214, 140, 0.12),
-      inset 0 0 0 1px rgba(180, 130, 60, 0.4),
-      inset 0 -6px 16px 0 rgba(0, 0, 0, 0.6),
-      0 30px 70px -20px rgba(0, 0, 0, 0.9);
+      inset 0 1px 0 0 theme("colors.gold.200"),
+      inset 0 -1px 0 0 theme("colors.gold.700"),
+      0 2px 4px -2px rgba(0, 0, 0, 0.7);
   }
 
   /**
@@ -137,20 +126,214 @@
   }
 }
 
+/* ==========================================================================
+   DIREÇÃO "PORTEIRA" (DESIGN-SYSTEM.md § Direção Porteira)
+   Madeira, couro, latão e a logo verde sempre na placa clara. As texturas
+   ficam em public/images/porteira (4 arquivos, ~200 KB no total).
+   ========================================================================== */
+@layer components {
+  /* Quadro: superfície padrão de card/tabela — parede de galpão escura. O véu
+     por cima da textura garante o contraste do texto corrente. */
+  .quadro {
+    background:
+      linear-gradient(rgb(20 12 7 / 0.62), rgb(20 12 7 / 0.62)),
+      theme("backgroundImage.parede") 0 0 / 1200px 750px;
+    border: 1px solid theme("colors.leather.600 / 55%");
+    box-shadow:
+      inset 0 1px 0 0 theme("colors.leather.300 / 14%"),
+      0 5px 0 0 rgb(0 0 0 / 0.45);
+  }
+
+  /* Tábua: faixa de madeira inteira — linhas de agenda, cabeçalho de modal,
+     indicadores, botões do PDV. Texto sobre ela é sempre lona-50/100. */
+  .tabua {
+    position: relative;
+    background: theme("backgroundImage.madeira") 0 0 / 1600px 1000px;
+    box-shadow:
+      inset 0 2px 0 0 theme("colors.leather.400 / 38%"),
+      0 5px 0 0 theme("colors.arena.950");
+  }
+  .tabua-2 { background-position: 0 -143px; }
+  .tabua-3 { background-position: -200px -286px; }
+  .tabua-4 { background-position: -90px -429px; }
+  .tabua-5 { background-position: -300px -572px; }
+
+  /* Pregos nas pontas da tábua (dois pseudo-elementos, decorativos). */
+  .pregos::before,
+  .pregos::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 9px;
+    height: 9px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: theme("colors.steel.300");
+    box-shadow: inset -1px -2px 0 theme("colors.steel.700");
+  }
+  .pregos::before { left: 10px; }
+  .pregos::after { right: 10px; }
+
+  /* Placa da marca: esmalte claro pendurado por duas tiras de couro. */
+  .placa-marca {
+    position: relative;
+    display: block;
+    background: theme("colors.placa");
+    border: 3px solid theme("colors.leather.600");
+    box-shadow: 0 10px 20px rgb(0 0 0 / 0.55);
+  }
+  .placa-tiras { --tira: 34px; }
+  .placa-tiras::before,
+  .placa-tiras::after {
+    content: "";
+    position: absolute;
+    top: calc(-1 * var(--tira) - 3px);
+    width: 11px;
+    height: var(--tira);
+    background: linear-gradient(
+      90deg,
+      theme("colors.leather.700"),
+      theme("colors.leather.400") 45%,
+      theme("colors.leather.700")
+    );
+  }
+  .placa-tiras::before { left: 14%; }
+  .placa-tiras::after { right: 14%; }
+  .placa-balanca {
+    transform-origin: 50% -34px;
+    animation: placa-balanca 1.9s ease-in-out 0.15s;
+  }
+  @keyframes placa-balanca {
+    0% { transform: rotate(-5deg); }
+    28% { transform: rotate(3.4deg); }
+    52% { transform: rotate(-2deg); }
+    76% { transform: rotate(1deg); }
+    100% { transform: none; }
+  }
+
+  /* Refletor: facho estático de luz quente (sem blur, sem loop). */
+  .refletor {
+    position: absolute;
+    pointer-events: none;
+    background: linear-gradient(theme("colors.gold.200"), theme("colors.gold.200 / 0%") 90%);
+    clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+    opacity: 0.13;
+  }
+  .refletor-acende { animation: refletor-acende 1.5s ease-out 0.9s backwards; }
+  @keyframes refletor-acende {
+    0% { opacity: 0; }
+    12% { opacity: 0.24; }
+    18% { opacity: 0.04; }
+    26% { opacity: 0.22; }
+  }
+
+  /* Marca de ferro na tábua clara: traço queimado que volta à brasa no toque. */
+  .marca-ferro svg {
+    fill: none;
+    stroke: theme("colors.ferro");
+    stroke-width: 13;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: stroke 0.5s ease-out, transform 0.15s;
+  }
+  .marca-ferro:hover svg,
+  .marca-ferro:focus-visible svg {
+    stroke: theme("colors.brasa.500");
+    transition-duration: 0.12s, 0.15s;
+  }
+  .marca-ferro:active svg {
+    stroke: theme("colors.brasa.300");
+    transform: scale(0.95);
+  }
+  .marca-queima svg { animation: marca-queima 1.1s ease-out backwards; }
+  @keyframes marca-queima {
+    0% { opacity: 0; stroke: theme("colors.brasa.300"); transform: scale(1.16); }
+    18% { opacity: 1; stroke: theme("colors.brasa.500"); transform: none; }
+  }
+
+  /* Porteira de varas: duas folhas. "fechada" é cenário (login); "abrindo" é
+     a transição de entrada (site 1x por dia; painel só depois do login). */
+  .porteira {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    perspective: 1500px;
+  }
+  .porteira-folha {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    backface-visibility: hidden;
+  }
+  .porteira-esq { left: 0; transform-origin: 0 50%; }
+  .porteira-dir { right: 0; transform-origin: 100% 50%; }
+  .porteira-vara,
+  .porteira-mourao,
+  .porteira-travessa {
+    position: absolute;
+    background: theme("backgroundImage.madeira") 0 0 / 1600px 1000px;
+    box-shadow: 0 5px 0 theme("colors.arena.950"), inset 0 2px 0 theme("colors.leather.400 / 38%");
+  }
+  .porteira-vara { left: 0; right: 0; height: 9.5%; }
+  .porteira-mourao { top: 0; bottom: 0; width: clamp(30px, 4vw, 54px); }
+  .porteira-travessa { left: -4%; width: 108%; top: 45.5%; height: 9%; }
+  .porteira-abrindo .porteira-esq { transform: rotateY(-112deg); animation: folha-esq var(--abre, 1.5s) cubic-bezier(0.6, 0.02, 0.25, 1) 0.3s backwards; }
+  .porteira-abrindo .porteira-dir { transform: rotateY(112deg); animation: folha-dir var(--abre, 1.5s) cubic-bezier(0.6, 0.02, 0.25, 1) 0.3s backwards; }
+  @keyframes folha-esq { 0% { transform: none; } 8% { transform: rotateY(4deg); } }
+  @keyframes folha-dir { 0% { transform: none; } 8% { transform: rotateY(-4deg); } }
+
+  /* Poeira no facho do site público: só transform/opacity. */
+  .poeira {
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: theme("colors.gold.200");
+    opacity: 0.35;
+    animation: poeira 9s linear infinite;
+  }
+  @keyframes poeira {
+    0% { transform: none; opacity: 0; }
+    20% { opacity: 0.6; }
+    100% { transform: translate(60px, -240px); opacity: 0; }
+  }
+
+  /* Cartaz central do carrossel: refletor falha duas vezes e firma. Duas
+     cópias idênticas para reiniciar a animação alternando a classe. */
+  .cartaz-acende-a { animation: cartaz-acende-a 0.55s linear; }
+  .cartaz-acende-b { animation: cartaz-acende-b 0.55s linear; }
+  @keyframes cartaz-acende-a { 0% { opacity: 0.8; } 22% { opacity: 0.1; } 34% { opacity: 0.7; } 52% { opacity: 0.05; } 64% { opacity: 0.4; } 100% { opacity: 0; } }
+  @keyframes cartaz-acende-b { 0% { opacity: 0.8; } 22% { opacity: 0.1; } 34% { opacity: 0.7; } 52% { opacity: 0.05; } 64% { opacity: 0.4; } 100% { opacity: 0; } }
+}
+
 /* Usuários que preferem menos movimento: desliga as animações decorativas.
    O lampião (SOS) vira estado estático — a informação permanece, o movimento não. */
 @media (prefers-reduced-motion: reduce) {
   .animate-dust-rise,
-  .animate-spotlight-flicker,
-  .animate-horseshoe-pulse,
   .animate-grain-drift,
   .animate-brilho-metalico,
   .animate-lampiao,
   .animate-ferradura-acende,
   .animate-pulso-latao,
   .animate-malote-guarda,
-  .animate-porteira-abre {
+  .animate-porteira-abre,
+  .animate-tabua-cai,
+  .animate-ferro-esfria,
+  .animate-fade-in-up,
+  .placa-balanca,
+  .refletor-acende,
+  .marca-queima svg,
+  .poeira,
+  .cartaz-acende-a,
+  .cartaz-acende-b {
     animation: none;
+  }
+
+  /* Porteira nem aparece: o conteúdo já está atrás dela. */
+  .porteira-abrindo {
+    display: none;
   }
 
   .brilho-hover:hover::after,

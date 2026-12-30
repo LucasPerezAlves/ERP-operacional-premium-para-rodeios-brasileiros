@@ -99,17 +99,17 @@ export default function AdminAbrirCaixa() {
           ) : eventos.length === 0 ? (
             // Sem evento cadastrado a lista vem sempre vazia — o problema não é
             // falta de aprovação, é não existir evento para administrar ainda.
-            <div className="mt-8 rounded-xl border border-leather-600/40 bg-wood-900 p-8 text-center text-leather-300">
+            <div className="mt-8 quadro rounded-xl p-8 text-center text-leather-300">
               Nenhum evento cadastrado. Cadastre um evento em Gerenciar Eventos
               antes de abrir um caixa.
             </div>
           ) : operadores.length === 0 ? (
-            <div className="mt-8 rounded-xl border border-leather-600/40 bg-wood-900 p-8 text-center text-leather-300">
+            <div className="mt-8 quadro rounded-xl p-8 text-center text-leather-300">
               Nenhum operador aprovado disponível para este evento. Aprove
               cadastros ou adicione à equipe em Gerenciar Equipe primeiro.
             </div>
           ) : (
-            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {operadores.map((operador) => {
                 const temCaixa = operador.caixaAbertoCentavos !== null;
 
@@ -117,7 +117,7 @@ export default function AdminAbrirCaixa() {
                   return (
                     <div
                       key={operador.id}
-                      className="flex flex-col gap-3 rounded-xl border border-leather-600/30 bg-wood-900/60 p-5 opacity-70"
+                      className="flex flex-col gap-3 quadro rounded-xl p-5 opacity-70"
                       aria-disabled="true"
                     >
                       <div className="flex items-center gap-4">
@@ -141,7 +141,7 @@ export default function AdminAbrirCaixa() {
                     key={operador.id}
                     type="button"
                     onClick={() => setEtapa({ nome: "definir-troco", operador })}
-                    className="flex touch-manipulation items-center gap-4 rounded-xl border border-leather-600/40 bg-wood-900 p-5 text-left shadow-arena transition-colors duration-200 ease-couro hover:border-gold-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/30 active:scale-[0.99]"
+                    className="flex touch-manipulation items-center gap-4 quadro rounded-xl p-5 text-left transition-colors duration-200 ease-couro hover:border-gold-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/30 active:scale-[0.99]"
                   >
                     <Avatar nome={operador.nomeCompleto} fotoUrl={operador.fotoUrl} tamanho="lg" />
                     <div className="min-w-0">
@@ -209,7 +209,7 @@ export default function AdminAbrirCaixa() {
             </Botao>
             <Link
               to="/admin-dashboard"
-              className="btn-skeuo inline-flex min-h-14 touch-manipulation items-center justify-center gap-3 rounded-lg bg-gradient-to-b from-gold-400 to-gold-600 px-6 text-base font-bold uppercase tracking-wider text-wood-950 hover:from-gold-300 hover:to-gold-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/30"
+              className="btn-skeuo inline-flex min-h-14 touch-manipulation items-center justify-center gap-3 rounded-lg bg-gold-400 px-6 text-base font-bold text-wood-950 hover:bg-gold-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/30"
             >
               Voltar ao painel
             </Link>

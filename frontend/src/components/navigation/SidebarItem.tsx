@@ -12,8 +12,8 @@ export interface ItemNavegacao {
 }
 
 /**
- * Item da porteira: NavLink com trilho de brasa ▌ dourado no estado ativo,
- * tooltip no estado recolhido e variante apagada (aço, sem clique) para os
+ * Item da porteira: a página atual é uma tábua pregada na coluna, com o
+ * ícone saindo da brasa para o latão ao ativar; tooltip no estado recolhido e variante apagada (aço, sem clique) para os
  * módulos "no curral". Alvo de toque mínimo de 48px (min-h-12).
  */
 export default function SidebarItem({
@@ -37,7 +37,7 @@ export default function SidebarItem({
       <li>
         <span
           aria-disabled="true"
-          className={`group relative flex min-h-12 cursor-default items-center gap-3 rounded-lg px-3 text-steel-500 ${
+          className={`group relative flex min-h-12 cursor-default items-center gap-3 rounded-lg px-3 text-steel-400 ${
             recolhida ? "justify-center" : ""
           }`}
         >
@@ -63,22 +63,15 @@ export default function SidebarItem({
             recolhida ? "justify-center" : ""
           } ${
             isActive
-              ? "bg-wood-900 text-gold-300"
-              : "text-leather-300 hover:bg-wood-900 hover:text-leather-200"
+              ? "tabua text-lona-50"
+              : "text-leather-200 hover:bg-wood-700/60 hover:text-lona-50"
           }`
         }
       >
         {({ isActive }) => (
           <>
-            {/* Trilho de brasa ▌ — marca física da página atual */}
-            <span
-              aria-hidden
-              className={`absolute inset-y-2 left-0 w-1 rounded-r-full bg-gold-400 ${
-                isActive ? "opacity-100 animate-ferradura-acende" : "opacity-0"
-              }`}
-            />
             <Icone
-              className={`h-5 w-5 shrink-0 ${isActive ? "text-gold-400" : ""}`}
+              className={`h-5 w-5 shrink-0 ${isActive ? "text-gold-400 animate-ferro-esfria" : ""}`}
             />
             {rotulo}
             <SidebarTooltip rotulo={item.rotulo} visivel={recolhida} />
