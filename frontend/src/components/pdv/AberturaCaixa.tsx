@@ -77,7 +77,7 @@ export default function AberturaCaixa({
       <Botao
         variante="latao"
         tamanho="pdv"
-        className="mt-8 w-full font-display tracking-widest"
+        className="mt-8 w-full font-display"
         carregando={enviando}
         onClick={() => onAbrir(saldoCentavos)}
       >

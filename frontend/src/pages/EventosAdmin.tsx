@@ -33,6 +33,11 @@ const CLASSE_STATUS: Record<StatusEvento, string> = {
   ARQUIVADO: "border-steel-800 bg-steel-950/60 text-steel-500",
 };
 
+/** "2027-01-22" → "22/01/2027" (sem Date: evita virar o dia por fuso). */
+function dataCurta(iso: string): string {
+  return iso.split("-").reverse().join("/");
+}
+
 type Confirmacao = { evento: Evento; acao: "cancelar" | "arquivar" };
 
 /**
@@ -111,13 +116,13 @@ export default function EventosAdmin() {
       {carregando ? (
         <Carregando rotulo="Carregando eventos..." />
       ) : eventos.length === 0 ? (
-        <div className="mt-8 flex items-center gap-3 rounded-xl border border-leather-600/40 bg-wood-900 p-8 text-leather-300">
+        <div className="mt-8 flex items-center gap-3 quadro rounded-xl p-8 text-leather-300">
           <PlacaIcon className="h-5 w-5 shrink-0 text-steel-400" />
           Nenhum evento cadastrado ainda.
         </div>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-xl border border-leather-600/40 bg-wood-900 shadow-arena">
-          <table className="w-full text-left text-sm">
+        <div className="mt-6 overflow-x-auto quadro rounded-xl">
+          <table className="w-full min-w-[820px] text-left text-sm">
             <thead>
               <tr className="border-b border-leather-600/40 text-xs uppercase tracking-wide text-steel-400">
                 <th className="px-4 py-3 font-semibold">Evento</th>
@@ -137,7 +142,7 @@ export default function EventosAdmin() {
                       .join(" — ") || "—"}
                   </td>
                   <td className="num-tabular px-4 py-3 text-leather-300">
-                    {evento.dataInicio} a {evento.dataFim}
+                    {dataCurta(evento.dataInicio)} a {dataCurta(evento.dataFim)}
                   </td>
                   <td className="px-4 py-3">
                     <span

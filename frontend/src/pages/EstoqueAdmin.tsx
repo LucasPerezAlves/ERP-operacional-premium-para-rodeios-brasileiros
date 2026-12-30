@@ -68,13 +68,13 @@ export default function EstoqueAdmin() {
       {carregando ? (
         <Carregando rotulo="Carregando estoque..." />
       ) : produtos.length === 0 ? (
-        <div className="mt-8 flex items-center gap-3 rounded-xl border border-leather-600/40 bg-wood-900 p-8 text-leather-300">
+        <div className="mt-8 flex items-center gap-3 quadro rounded-xl p-8 text-leather-300">
           <PlacaIcon className="h-5 w-5 shrink-0 text-steel-400" />
           Nenhum produto cadastrado ainda.
         </div>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-xl border border-leather-600/40 bg-wood-900 shadow-arena">
-          <table className="w-full text-left text-sm">
+        <div className="mt-6 overflow-x-auto quadro rounded-xl">
+          <table className="w-full min-w-[720px] text-left text-sm">
             <thead>
               <tr className="border-b border-leather-600/40 text-xs uppercase tracking-wide text-steel-400">
                 <th className="px-4 py-3 font-semibold">Produto</th>

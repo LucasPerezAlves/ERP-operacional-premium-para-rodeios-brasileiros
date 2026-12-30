@@ -17,6 +17,49 @@ sem token), shadcn default, gradientes neon.
 
 ---
 
+# DIREÇÃO PORTEIRA (decisão de 2026-12-29 — vale para o sistema inteiro)
+
+Entre três direções visuais propostas, a escolhida foi a **B, "Porteira"**, e
+ela vale para as duas pontas da plataforma: site público e Controle da Arena.
+Acabou a separação "identidade Velho Promoções só na Área Pública". Mockups:
+https://claude.ai/artifact/8cF5BnX9cQBKBsBtWUZPVL
+
+**A referência é o rodeio do Sul do Brasil** (porteira de varas, galpão,
+marca de ferro, araucária, cuia), não o faroeste americano. Onde este
+documento ainda cita "western" ou "whisky", leia o equivalente gaúcho.
+Em conflito com qualquer seção abaixo, **esta seção prevalece**.
+
+## Regras
+1. **A logo verde é a única marca e só aparece sobre `placa` (#f2efe4)** —
+   componente `PlacaMarca`, ou direto no rodapé claro do site. Nunca direto
+   no fundo escuro (2,4:1), nunca recolorida, nunca recortada.
+2. **Texto sobre tábua é `lona-50`/`lona-100` ou `gold-200`.** `leather-*` e
+   `steel-*` não têm contraste sobre `.tabua`.
+3. **Madeira é estrutura, não fundo de tudo.** `.tabua` só em: topo do
+   operador, item ativo do menu, indicadores, cabeçalho de modal, botões da
+   vitrine do PDV e linhas da agenda. O resto é `.quadro`.
+4. **Animação de abertura nunca atrasa trabalho.** A porteira abre 1x por dia
+   no site e 1x depois do login no painel; F5 e troca de tela não animam.
+   Ela não recebe clique e some com `prefers-reduced-motion`.
+5. **Brasa (`brasa-*`) é só de marca de ferro** (atalhos do site e ícone do
+   menu ao ativar). Erro continua `rust`; SOS continua `bordo`.
+
+## Peças
+| Peça | Onde está | Uso |
+|---|---|---|
+| `.quadro` | `index.css` | Superfície padrão de card, painel e tabela |
+| `.tabua` + `.tabua-2…5` + `.pregos` | `index.css` | Faixa de madeira (veios diferentes) |
+| `PlacaMarca` | `components/ui` | A logo, com tiras de couro e balanço opcionais |
+| `Porteira`, `PorteiraDoPainel`, `usePorteiraDoDia` | `components/ui/Porteira.tsx` | Cenário do login e transição de entrada |
+| `.marca-ferro` + `FaixaMarcas` | `components/landing` | Atalhos queimados na tábua clara |
+| `.refletor`, `.poeira` | `index.css` | Só no site público |
+| `animate-tabua-cai` | `tailwind.config.js` | Modal e agenda (420ms) |
+| `animate-ferro-esfria` | `tailwind.config.js` | Ícone do menu recém-ativado (500ms) |
+
+Texturas em `frontend/public/images/porteira/` (~200 KB no total).
+
+---
+
 # CORES
 
 Fundação em 6 paletas de material + 4 papéis semânticos. **Regra de ouro:
@@ -172,10 +215,11 @@ Famílias fixas por spec: **Alfa Slab One** (`font-display`) e **Inter**
 
 Receitas concretas. Cada material tem classe utilitária ou combinação fixa.
 
-### Couro (superfície padrão de card)
+### Quadro (superfície padrão de card)
 ```
-bg-wood-900  border border-leather-600/40  rounded-xl  shadow-arena
+quadro  rounded-xl
 ```
+Parede de galpão com véu escuro, borda de couro e aba inferior sólida.
 Variante "couro costurado" (destaque premium): adicionar `.costura` — pesponto
 tracejado interno a 8px da borda, como sela artesanal.
 
@@ -189,10 +233,11 @@ login passa a estar disponível para QUALQUER superfície com um `<div>`.
 
 ### Latão (CTA primário, botão de valor)
 ```
-bg-gradient-to-b from-gold-400 to-gold-600  text-wood-950  btn-skeuo
+bg-gold-400  text-wood-950  btn-skeuo
 ```
-`.btn-skeuo` (já existente) é a receita oficial de latão: brilho superior
-interno + afundamento físico de 3px no `:active`. Hover ganha varredura
+`.btn-skeuo` é a receita oficial de latão: chapa lisa (sem gradiente), filete
+claro em cima, aba escura embaixo e afundamento de 3px no `:active`. Rótulo em
+caixa normal, nunca em maiúsculas. Hover ganha varredura
 `animate-brilho-metalico` (reflexo metálico, 1× por hover, não loop).
 
 ### Metal oxidado (superfícies de erro)
@@ -220,9 +265,9 @@ fechamento de caixa, certificado de divergência. Título centrado em
 ## Escala de forma (regra única de raio — encerra o caos 30×`2xl`/22×`full`)
 | Elemento | Raio |
 |---|---|
-| Containers (cards, modais, displays) | `rounded-xl` (12px) |
-| Controles (botões, inputs, selects) | `rounded-lg` (8px) |
-| Selos/badges | `rounded-md` (6px) — **fivela, não pílula** |
+| Containers (cards, modais, displays) | `rounded-xl` (4px — redefinido no Tailwind) |
+| Controles (botões, inputs, selects) | `rounded-lg` (3px) |
+| Selos/badges | `rounded-md` (2px) — **fivela, não pílula** |
 | Avatar, partículas, ferradura de status | `rounded-full` (única exceção circular) |
 
 `rounded-2xl`/`3xl` ficam proibidos ("cantos excessivamente arredondados").
@@ -269,21 +314,19 @@ Alturas únicas: `sm` 40px · `md` 48px · `lg` 56px · `pdv` 96px. Todos:
 `focus-visible:ring-4 ring-gold-400/30`.
 
 ## Diálogos
-- Superfície **sólida**: `bg-wood-800 border border-leather-600/50
-  rounded-xl shadow-arena` — SEM `backdrop-blur` (dívida documentada:
-  migrar FecharCaixaModal).
+- Superfície **sólida** `bg-wood-900` com borda de couro e título numa
+  `.tabua .pregos`; o título fica fixo e só o corpo rola. SEM `backdrop-blur`.
 - Overlay `bg-arena-950/85`.
 - Obrigatório: `max-h-[90dvh] overflow-y-auto`, focus trap, Escape fecha,
   foco retorna ao gatilho, `aria-modal` + `aria-label`.
-- Modal nasce do gatilho: `animate-fade-in-up` 200ms `ease-couro`.
+- Entrada: `animate-tabua-cai` (420ms), como quadro pendurado.
 
 ## Navegação
-- Header: faixa de madeira (`bg-arena-900` + `.textura-grao`), marca como
-  **link para a landing do perfil**, altura 64–72px.
-- Identidade por perfil (tabela de feedback): **brasão western** ao lado do
-  nome no Admin, **distintivo de peão** no Operador (ícones SVG próprios).
-- Item ativo: sublinha "ferro de marca" — barra 3px `bg-gold-400` com
-  extremidades chanfradas.
+- Header do Operador: `.tabua` inteira com a `PlacaMarca` como **link para a
+  landing do perfil**.
+- Sidebar do Admin: parede de galpão com a `PlacaMarca` pendurada; recolhida
+  (72px) mostra o brasão, porque a logo não caberia legível.
+- Item ativo: vira uma `.tabua`, com o ícone esfriando da brasa para o latão.
 - Volta sempre presente em sub-fluxos (variante fantasma).
 
 ## Dashboards (landings)
@@ -339,7 +382,7 @@ símbolo é SVG de `icons.tsx`, stroke 1.8). Status de caixa usa a ferradura.
 | Reflexo metálico | `brilho-metalico` (varredura de brilho 700ms) | Hover de CTA latão, entrada de valor importante — 1×, nunca loop |
 | Ferradura | `ferradura-acende` (500ms) | Transição de status do caixa |
 | Lampião | `lampiao` (tremulação irregular de chama, 2.8s) | SOS ativo e SOMENTE ele |
-| Holofote | `spotlight-flicker` | Fundo de palco |
+| Holofote | `refletor-acende` | Abertura do site público |
 
 ## Proibições
 Bounce/elastic, loops decorativos em conteúdo informacional, animação de

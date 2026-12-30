@@ -13,12 +13,12 @@ export default function RealtimePanel({ caixas }: { caixas: CaixaAbertoResumo[] 
       ) : (
         <ul className="space-y-3">
           {caixas.map((caixa) => (
-            <li key={caixa.caixaId} className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <Avatar nome={caixa.operadorNome} fotoUrl={caixa.operadorFotoUrl} />
-                <p className="truncate text-sm font-semibold text-leather-200">{caixa.operadorNome}</p>
+            <li key={caixa.caixaId} className="flex items-center gap-3">
+              <Avatar nome={caixa.operadorNome} fotoUrl={caixa.operadorFotoUrl} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-semibold text-leather-200">{caixa.operadorNome}</p>
+                <SeloNumerario nivel={caixa.nivelAlerta} className="mt-1" />
               </div>
-              <SeloNumerario nivel={caixa.nivelAlerta} />
             </li>
           ))}
         </ul>

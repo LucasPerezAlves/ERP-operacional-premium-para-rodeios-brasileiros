@@ -27,7 +27,7 @@ export default function OperadorCard({
   const pendente = operador.statusAprovacao === "PENDENTE";
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-leather-600/40 bg-wood-900 p-5 shadow-arena">
+    <div className="flex flex-col gap-4 quadro rounded-xl p-5">
       <div className="flex items-center gap-4">
         <Avatar nome={operador.nome} fotoUrl={operador.fotoUrl} />
         <div className="min-w-0 flex-1">
@@ -47,7 +47,7 @@ export default function OperadorCard({
       </div>
 
       {pendente && (
-        <p className="w-fit rounded-full border border-gold-500/40 bg-arena-800 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-gold-300">
+        <p className="w-fit rounded-md border border-gold-500/40 bg-arena-800 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-gold-300">
           Aguardando aprovação
         </p>
       )}

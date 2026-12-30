@@ -25,7 +25,7 @@ export default function OperadorLandingPage() {
   return (
     <DashboardLayout titulo="Meu Posto">
       {/* Herói de status: a ferradura conta a história */}
-      <div className="relative overflow-hidden rounded-xl border border-leather-600/40 bg-wood-900 p-8 shadow-arena">
+      <div className="relative overflow-hidden quadro rounded-xl p-8">
         <div className="textura-grao" aria-hidden />
         <div className="relative flex flex-col items-center gap-4 text-center sm:flex-row sm:justify-between sm:text-left">
           <div className="flex flex-col items-center gap-4 sm:flex-row">
@@ -59,7 +59,7 @@ export default function OperadorLandingPage() {
 
       <h2 className="mt-10 text-lg font-semibold text-leather-200">Minhas funções</h2>
 
-      <div className="mt-4 grid gap-5 lg:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-3">
         {caixa ? (
           <Link
             to="/operador-dashboard/venda"
@@ -79,7 +79,7 @@ export default function OperadorLandingPage() {
           </Link>
         ) : (
           <div
-            className="flex cursor-not-allowed flex-col justify-between gap-6 rounded-xl border border-leather-600/30 bg-wood-900/60 p-7 opacity-70 lg:col-span-2"
+            className="flex cursor-not-allowed flex-col justify-between gap-6 quadro rounded-xl p-7 opacity-70 lg:col-span-2"
             aria-disabled="true"
           >
             <div>
@@ -95,7 +95,7 @@ export default function OperadorLandingPage() {
           </div>
         )}
 
-        <section className="rounded-xl border border-leather-600/30 bg-wood-900/60 p-7">
+        <section className="quadro rounded-xl p-7">
           <h3 className="flex items-center gap-2 text-base font-semibold text-leather-200">
             <PlacaIcon className="h-5 w-5 text-steel-400" />
             No curral

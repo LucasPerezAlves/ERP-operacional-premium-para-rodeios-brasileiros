@@ -13,8 +13,8 @@ export default function DashboardSection({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-leather-600/40 bg-wood-900 p-5 shadow-arena">
-      <div className="flex items-center justify-between gap-3">
+    <section className="quadro rounded-xl p-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 className="flex items-center gap-2 font-display text-lg text-gold-300">
           <Icone className="h-5 w-5 text-gold-400" />
           {titulo}

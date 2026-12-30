@@ -1,17 +1,18 @@
 import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { rotaDoPerfil, useAuth } from "../lib/auth";
+import { useAltura } from "../hooks/useAltura";
 import { useSosAlertas } from "../hooks/useSosAlertas";
 import { rotuloCategoriaSos } from "../lib/sos";
 import { formatarCentavos } from "../lib/moeda";
-import { BrasaoIcon, DistintivoIcon } from "./icons";
 import Alerta from "./ui/Alerta";
 import Botao from "./ui/Botao";
+import PlacaMarca from "./ui/PlacaMarca";
+import { PorteiraDoPainel } from "./ui/Porteira";
 
 /**
- * Casco comum dos painéis: faixa de madeira envelhecida com grão, marca
- * como link para a landing do perfil, e a identidade da tabela de feedback
- * visual — brasão western para o Admin, distintivo de peão para o Operador.
+ * Casco comum dos painéis: tábua inteira no topo com a placa da marca como
+ * link para a landing do perfil e a identidade de quem está logado.
  */
 export default function DashboardLayout({
   titulo,
@@ -24,6 +25,7 @@ export default function DashboardLayout({
 
   const ehAdmin = perfil?.perfilAcesso === "MASTER_ADMIN";
   const { alertas: alertasSos, dispensar: dispensarSos } = useSosAlertas(ehAdmin);
+  const { ref: refSos, altura: alturaSos } = useAltura<HTMLDivElement>();
 
   return (
     <div className="flex min-h-dvh flex-col bg-arena-950 font-sans text-leather-200">
@@ -37,7 +39,7 @@ export default function DashboardLayout({
       {/* Alertas em Tempo Real (Master Admin backlog, item 1): SOS de
           qualquer posto chega aqui, em qualquer tela do painel da gerência. */}
       {alertasSos.length > 0 && (
-        <div className="fixed inset-x-0 top-0 z-[60] flex flex-col gap-2 p-4 sm:left-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2">
+        <div ref={refSos} className="fixed inset-x-0 top-0 z-[60] flex flex-col gap-2 p-4 sm:left-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2">
           {alertasSos.map((alerta) => (
             <Alerta key={alerta.id} tipo="sos" onDispensar={() => dispensarSos(alerta)}>
               <span className="font-bold">{alerta.operadorNome}</span> {rotuloCategoriaSos(alerta.categoria)}
@@ -48,21 +50,23 @@ export default function DashboardLayout({
         </div>
       )}
 
-      <header className="relative border-b border-leather-600/40 bg-arena-900">
-        <div className="textura-grao" aria-hidden />
-        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
+      <PorteiraDoPainel />
+
+      <header
+        className="tabua z-10"
+        style={{ marginTop: alturaSos || undefined }}
+      >
+        <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <Link
             to={perfil ? rotaDoPerfil(perfil.perfilAcesso) : "/"}
             className="flex min-w-0 items-center gap-3 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/30"
           >
-            <span className="text-gold-400" aria-hidden>
-              {ehAdmin ? <BrasaoIcon className="h-8 w-8" /> : <DistintivoIcon className="h-8 w-8" />}
-            </span>
-            <span className="min-w-0">
-              <span className="block font-display text-lg tracking-wide text-gold-400">
-                CONTROLE DA ARENA
+            <PlacaMarca alturaLogo="h-9 sm:h-11" className="shrink-0 px-2.5 py-1.5" />
+            <span className="hidden min-w-0 sm:block">
+              <span className="block font-display text-lg leading-tight text-gold-200">
+                Controle da Arena
               </span>
-              <span className="block truncate text-xs text-leather-400">{titulo}</span>
+              <span className="block truncate text-sm text-lona-100">{titulo}</span>
             </span>
           </Link>
 
@@ -74,14 +78,14 @@ export default function DashboardLayout({
               </span>
             )}
             <div className="hidden text-right sm:block">
-              <p className="truncate text-sm font-medium text-leather-200">
+              <p className="truncate text-sm font-semibold text-lona-50">
                 {perfil?.nomeCompleto || perfil?.email}
               </p>
-              <p className="text-xs font-semibold text-gold-300">
+              <p className="text-sm text-lona-100">
                 {ehAdmin ? "Master Admin" : "Operador"}
               </p>
             </div>
-            <Botao variante="couro" tamanho="sm" onClick={sair}>
+            <Botao variante="couro" tamanho="sm" className="border-lona-100/70 text-lona-50" onClick={sair}>
               Sair
             </Botao>
           </div>

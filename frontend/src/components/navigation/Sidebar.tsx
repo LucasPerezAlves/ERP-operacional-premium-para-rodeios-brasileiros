@@ -13,6 +13,7 @@ import {
   SetaEsquerdaIcon,
 } from "../icons";
 import Avatar from "../ui/Avatar";
+import PlacaMarca from "../ui/PlacaMarca";
 import SidebarItem, { type ItemNavegacao } from "./SidebarItem";
 import SidebarSection from "./SidebarSection";
 import SidebarToggle from "./SidebarToggle";
@@ -80,7 +81,7 @@ export default function Sidebar() {
       <aside
         onMouseEnter={aoEntrarNaSidebar}
         onMouseLeave={aoSairDaSidebar}
-        className={`fixed inset-y-0 left-0 z-40 hidden border-r border-steel-800 bg-wood-950 shadow-arena transition-[width] duration-300 ease-couro sm:block ${
+        className={`fixed inset-y-0 left-0 z-40 hidden border-r-4 border-arena-950 bg-wood-900 bg-parede shadow-arena transition-[width] duration-300 ease-couro sm:block ${
           visualRecolhida ? "w-[72px]" : "w-[280px]"
         }`}
       >
@@ -106,21 +107,32 @@ function ConteudoSidebar({
     <div className="relative flex h-full flex-col">
       <div className="textura-grao" aria-hidden />
 
-      {/* Marca — a sidebar absorve o cabeçalho do painel */}
+      {/* Marca: placa pendurada na porteira. Recolhida, a logo não caberia
+          legível em 72px — fica o brasão do sistema no lugar. */}
+      {!recolhida && (
+        <div className="relative px-4 pt-6">
+          <PlacaMarca
+            pendurada
+            alturaLogo="h-14"
+            className="mx-auto px-4 py-2.5 [--tira:24px]"
+          />
+        </div>
+      )}
       <div
-        className={`relative flex items-center gap-3 pb-4 pt-5 ${
+        className={`relative flex items-center gap-2 pb-4 pt-4 ${
           recolhida ? "flex-col px-2" : "px-4"
         }`}
       >
-        <span className="text-gold-400" aria-hidden>
-          <BrasaoIcon className="h-9 w-9 shrink-0" />
-        </span>
-        {!recolhida && (
+        {recolhida ? (
+          <span className="text-gold-400" aria-hidden>
+            <BrasaoIcon className="h-9 w-9 shrink-0" />
+          </span>
+        ) : (
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-display text-base tracking-wide text-gold-400">
-              CONTROLE DA ARENA
+            <span className="block whitespace-nowrap font-display text-[17px] leading-tight text-gold-300">
+              Controle da Arena
             </span>
-            <span className="block text-xs text-leather-400">Painel da Gerência</span>
+            <span className="block text-xs text-leather-300">Painel da gerência</span>
           </span>
         )}
         {mostrarToggle && <SidebarToggle />}
@@ -262,7 +274,7 @@ function DrawerMobile({ onFechar }: { onFechar: () => void }) {
       <div
         ref={painelRef}
         tabIndex={-1}
-        className="h-full w-[280px] border-r border-steel-800 bg-wood-950 shadow-arena outline-none animate-porteira-abre"
+        className="h-full w-[280px] border-r-4 border-arena-950 bg-wood-900 bg-parede shadow-arena outline-none animate-porteira-abre"
         onClick={(evento) => evento.stopPropagation()}
       >
         <ConteudoSidebar recolhida={false} aoNavegar={onFechar} />
