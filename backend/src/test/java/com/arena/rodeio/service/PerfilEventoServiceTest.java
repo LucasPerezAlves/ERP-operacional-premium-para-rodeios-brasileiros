@@ -10,11 +10,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.arena.rodeio.dto.AdicionarEquipeRequest;
@@ -253,5 +255,139 @@ class PerfilEventoServiceTest {
         assertThatThrownBy(() -> service.atualizar(eventoErrado, perfilEventoId, request))
             .isInstanceOf(ResponseStatusException.class)
             .hasMessageContaining("não encontrado neste evento");
+    }
+
+    // --- Aprovar e recusar pela tela (escopado ao evento da URL) ---
+
+    private PerfilEvento perfilPendente(UUID eventoId, UUID funcionarioId) {
+        return new PerfilEvento(eventoId, funcionarioId, CargoFuncionario.GARCOM,
+            "Portaria", new BigDecimal("1000.00"), new BigDecimal("2000.00"));
+    }
+
+    private void dadoOPerfil(UUID id, UUID eventoId, PerfilEvento perfil) {
+        when(repository.findByIdAndEventoId(id, eventoId)).thenReturn(Optional.of(perfil));
+    }
+
+    private void dadaAIdentidade(UUID funcionarioId) {
+        when(perfilFuncionarioRepository.findById(funcionarioId))
+            .thenReturn(Optional.of(identidade(funcionarioId)));
+    }
+
+    private void espera(HttpStatus status, String mensagem, ThrowingCallable acao) {
+        assertThatThrownBy(acao)
+            .isInstanceOfSatisfying(ResponseStatusException.class, excecao -> {
+                assertThat(excecao.getStatusCode()).isEqualTo(status);
+                assertThat(excecao.getReason()).isEqualTo(mensagem);
+            });
+    }
+
+    @Test
+    void aprovarNoEvento_marcaAprovado() {
+        var id = UUID.randomUUID();
+        var eventoId = UUID.randomUUID();
+        var funcionarioId = UUID.randomUUID();
+        dadoOPerfil(id, eventoId, perfilPendente(eventoId, funcionarioId));
+        dadaAIdentidade(funcionarioId);
+
+        var resposta = service.aprovar(eventoId, id);
+
+        assertThat(resposta.statusAprovacao()).isEqualTo(StatusAprovacao.APROVADO);
+    }
+
+    @Test
+    void aprovarNoEvento_lanca404QuandoPerfilEDeOutroEvento() {
+        var id = UUID.randomUUID();
+        var outroEvento = UUID.randomUUID();
+        when(repository.findByIdAndEventoId(id, outroEvento)).thenReturn(Optional.empty());
+
+        espera(HttpStatus.NOT_FOUND, "Perfil de equipe não encontrado neste evento.",
+            () -> service.aprovar(outroEvento, id));
+    }
+
+    @Test
+    void aprovarNoEvento_lanca409QuandoPerfilFoiRemovido() {
+        var id = UUID.randomUUID();
+        var eventoId = UUID.randomUUID();
+        var perfil = perfilPendente(eventoId, UUID.randomUUID());
+        perfil.desativar();
+        dadoOPerfil(id, eventoId, perfil);
+
+        espera(HttpStatus.CONFLICT,
+            "Esta pessoa não faz mais parte da equipe. Adicione de novo antes de aprovar.",
+            () -> service.aprovar(eventoId, id));
+        assertThat(perfil.getStatusAprovacao()).isEqualTo(StatusAprovacao.PENDENTE);
+    }
+
+    @Test
+    void recusar_marcaRejeitado() {
+        var id = UUID.randomUUID();
+        var eventoId = UUID.randomUUID();
+        var funcionarioId = UUID.randomUUID();
+        dadoOPerfil(id, eventoId, perfilPendente(eventoId, funcionarioId));
+        dadaAIdentidade(funcionarioId);
+
+        var resposta = service.recusar(eventoId, id);
+
+        assertThat(resposta.statusAprovacao()).isEqualTo(StatusAprovacao.REJEITADO);
+    }
+
+    @Test
+    void recusar_eIdempotente() {
+        var id = UUID.randomUUID();
+        var eventoId = UUID.randomUUID();
+        var funcionarioId = UUID.randomUUID();
+        dadoOPerfil(id, eventoId, perfilPendente(eventoId, funcionarioId));
+        dadaAIdentidade(funcionarioId);
+
+        service.recusar(eventoId, id);
+        var resposta = service.recusar(eventoId, id);
+
+        assertThat(resposta.statusAprovacao()).isEqualTo(StatusAprovacao.REJEITADO);
+    }
+
+    @Test
+    void recusar_lanca409QuandoPerfilFoiRemovido() {
+        var id = UUID.randomUUID();
+        var eventoId = UUID.randomUUID();
+        var perfil = perfilPendente(eventoId, UUID.randomUUID());
+        perfil.desativar();
+        dadoOPerfil(id, eventoId, perfil);
+
+        espera(HttpStatus.CONFLICT, "Esta pessoa não faz mais parte da equipe.",
+            () -> service.recusar(eventoId, id));
+    }
+
+    @Test
+    void recusar_lanca409QuandoJaAprovado() {
+        var id = UUID.randomUUID();
+        var eventoId = UUID.randomUUID();
+        var perfil = perfilPendente(eventoId, UUID.randomUUID());
+        perfil.aprovar();
+        dadoOPerfil(id, eventoId, perfil);
+
+        espera(HttpStatus.CONFLICT, "Este operador já foi aprovado. Atualize a página.",
+            () -> service.recusar(eventoId, id));
+        assertThat(perfil.getStatusAprovacao()).isEqualTo(StatusAprovacao.APROVADO);
+    }
+
+    @Test
+    void adicionarAEquipe_readicionaQuemFoiRecusado() {
+        var eventoId = UUID.randomUUID();
+        var funcionarioId = UUID.randomUUID();
+        var perfilRecusado = perfilPendente(eventoId, funcionarioId);
+        perfilRecusado.recusar();
+        when(eventoRepository.existsById(eventoId)).thenReturn(true);
+        when(perfilFuncionarioRepository.findByEmailIgnoreCase("peao@arena.com"))
+            .thenReturn(Optional.of(identidade(funcionarioId)));
+        when(repository.findByEventoIdAndFuncionarioId(eventoId, funcionarioId))
+            .thenReturn(Optional.of(perfilRecusado));
+
+        var resposta = service.adicionarAEquipe(eventoId, requestValido());
+
+        assertThat(resposta.statusAprovacao()).isEqualTo(StatusAprovacao.PENDENTE);
+        assertThat(resposta.ativo()).isTrue();
+        assertThat(resposta.cargo()).isEqualTo(CargoFuncionario.CAIXA);
+        assertThat(resposta.limiteAtencao()).isEqualByComparingTo("5000.00");
+        assertThat(resposta.limiteCritico()).isEqualByComparingTo("10000.00");
     }
 }
