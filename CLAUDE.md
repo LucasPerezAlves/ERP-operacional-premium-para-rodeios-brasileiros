@@ -644,7 +644,7 @@ deve seguir estas diretrizes para não perder a limpeza arquitetural:
 ```bash
 # Back-end (requer JDK 21+ e variáveis de ambiente do Supabase)
 cd backend
-mvn spring-boot:run
+.\mvnw.cmd spring-boot:run   # macOS/Linux: ./mvnw spring-boot:run
 
 # Front-end
 cd frontend
