@@ -1,8 +1,9 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import DashboardLayout from "../components/DashboardLayout";
 import { useCaixa } from "../hooks/useCaixa";
 import { formatarCentavos } from "../lib/moeda";
 import { HorseshoeIcon, PlacaIcon, SetaDireitaIcon } from "../components/icons";
+import Alerta from "../components/ui/Alerta";
 import { Carregando } from "../components/ui/interacoes";
 
 /**
@@ -13,6 +14,8 @@ import { Carregando } from "../components/ui/interacoes";
  */
 export default function OperadorLandingPage() {
   const { caixa, carregandoStatus } = useCaixa();
+  // Motivo trazido do PDV quando o caixa foi fechado durante o uso
+  const aviso = (useLocation().state as { aviso?: string } | null)?.aviso;
 
   if (carregandoStatus) {
     return (
@@ -24,6 +27,12 @@ export default function OperadorLandingPage() {
 
   return (
     <DashboardLayout titulo="Meu Posto">
+      {!caixa && aviso && (
+        <Alerta tipo="aviso" className="mb-6">
+          {aviso}
+        </Alerta>
+      )}
+
       {/* Herói de status: a ferradura conta a história */}
       <div className="relative overflow-hidden quadro rounded-xl p-8">
         <div className="textura-grao" aria-hidden />

@@ -164,7 +164,8 @@ export function useCaixa() {
    * SOS "Chamar Gerência": persiste primeiro via API (garante um id real
    * para o Admin "atender" depois) e então transporta por Supabase Realtime
    * Broadcast — o painel do Admin assina o canal "arena-sos" e recebe o
-   * alerta na hora. Se o back-end estiver fora do ar, ainda tentamos o
+   * alerta na hora. Se o back-end RECUSAR, o SOS para aí e o operador vê o
+   * motivo. Se o back-end estiver fora do ar, ainda tentamos o
    * broadcast sozinho: SOS não pode depender só da API estar de pé.
    */
   const chamarGerencia = useCallback(
@@ -185,8 +186,17 @@ export function useCaixa() {
         );
         sosId = registrado.id;
         horario = registrado.criadoEm;
-      } catch {
-        // segue para o broadcast mesmo sem persistência
+      } catch (excecao) {
+        // 403/409: a API está de pé e recusou (caixa de outra pessoa ou já
+        // fechado). Avisar a gerência mesmo assim seria um alarme falso.
+        if (excecao instanceof ApiError && (excecao.status === 403 || excecao.status === 409)) {
+          tocarErro();
+          setErro(excecao.message);
+          setSosStatus("idle");
+          void buscarStatus();
+          return;
+        }
+        // Qualquer outra falha: segue para o broadcast mesmo sem persistência
       }
 
       try {
@@ -230,7 +240,7 @@ export function useCaixa() {
         setErro("Não foi possível acionar a gerência. Tente de novo ou chame pessoalmente.");
       }
     },
-    [caixa, sosStatus, userId, perfil],
+    [caixa, sosStatus, userId, perfil, buscarStatus],
   );
 
   useEffect(
