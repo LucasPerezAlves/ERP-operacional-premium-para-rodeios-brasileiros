@@ -394,7 +394,9 @@ e não:
    operacional não é mais compartilhado entre eventos). Todo perfil de
    evento nasce `PENDENTE`, dispara e-mail para a gerência com link
    assinado (HMAC) "Aprovar Peão", e o front-end bloqueia o acesso
-   enquanto não for aprovado. A identidade global (`auth.users`) é criada
+   enquanto não for aprovado. A gerência também aprova ou recusa pela tela
+   (`Gerenciamento de Equipe`); quem foi recusado sai da lista e pode ser
+   adicionado de novo, voltando a `PENDENTE`. A identidade global (`auth.users`) é criada
    uma única vez; quem se repete a cada evento é a solicitação de
    aprovação. Remover alguém da equipe de um evento (`ativo = false`)
    **revoga o acesso na hora** — não basta o `status_aprovacao` antigo.

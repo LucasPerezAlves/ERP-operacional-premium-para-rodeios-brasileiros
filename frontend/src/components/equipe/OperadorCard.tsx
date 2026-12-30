@@ -15,6 +15,9 @@ export default function OperadorCard({
   onFecharCaixa,
   onRegistrarSangria,
   onEditarLimites,
+  decidindo,
+  onAprovar,
+  onRecusar,
 }: {
   operador: Operador;
   fechando: boolean;
@@ -22,6 +25,10 @@ export default function OperadorCard({
   onFecharCaixa: (operador: Operador) => void;
   onRegistrarSangria: (operador: Operador) => void;
   onEditarLimites: (operador: Operador) => void;
+  /** Aprovação ou recusa deste operador em andamento. */
+  decidindo: boolean;
+  onAprovar: (operador: Operador) => void;
+  onRecusar: (operador: Operador) => void;
 }) {
   const caixaAberto = operador.statusCaixa === "ABERTO";
   const pendente = operador.statusAprovacao === "PENDENTE";
@@ -55,9 +62,29 @@ export default function OperadorCard({
       <SeloCaixa aberto={caixaAberto} saldoCentavos={operador.saldoAtualCentavos} />
 
       {pendente ? (
-        <Botao variante="couro" tamanho="md" className="w-full" disabled>
-          Aguardando aprovação da gerência
-        </Botao>
+        <div className="grid grid-cols-2 gap-3">
+          <Botao
+            variante="latao"
+            tamanho="md"
+            className="w-full"
+            aria-label={`Aprovar ${operador.nome}`}
+            carregando={decidindo}
+            rotuloCarregando="Salvando..."
+            onClick={() => onAprovar(operador)}
+          >
+            Aprovar
+          </Botao>
+          <Botao
+            variante="couro"
+            tamanho="md"
+            className="w-full"
+            aria-label={`Recusar ${operador.nome}`}
+            disabled={decidindo}
+            onClick={() => onRecusar(operador)}
+          >
+            Recusar
+          </Botao>
+        </div>
       ) : caixaAberto ? (
         <div className="grid grid-cols-2 gap-3">
           <Botao

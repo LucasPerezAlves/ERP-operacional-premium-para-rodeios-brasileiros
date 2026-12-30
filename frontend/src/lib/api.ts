@@ -337,6 +337,22 @@ export function atualizarPerfilEvento(
   }) as Promise<PerfilEventoApi>;
 }
 
+/** Exclusivo do Admin — libera o operador neste evento (regra inegociável nº 5). */
+export function aprovarPerfilEvento(eventoId: string, id: string): Promise<PerfilEventoApi> {
+  return request<PerfilEventoApi>(
+    `/api/eventos/${eventoId}/equipe/${id}/aprovar`,
+    "PUT",
+  ) as Promise<PerfilEventoApi>;
+}
+
+/** Exclusivo do Admin — recusa o operador neste evento; dá para adicionar de novo. */
+export function recusarPerfilEvento(eventoId: string, id: string): Promise<PerfilEventoApi> {
+  return request<PerfilEventoApi>(
+    `/api/eventos/${eventoId}/equipe/${id}/recusar`,
+    "PUT",
+  ) as Promise<PerfilEventoApi>;
+}
+
 export interface EquipeResumoApi {
   funcionarioId: string;
   nomeCompleto: string;
