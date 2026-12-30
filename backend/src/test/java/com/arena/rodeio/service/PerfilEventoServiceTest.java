@@ -318,6 +318,44 @@ class PerfilEventoServiceTest {
         assertThat(perfil.getStatusAprovacao()).isEqualTo(StatusAprovacao.PENDENTE);
     }
 
+    private static final String FOI_RECUSADO =
+        "Este operador foi recusado. Adicione de novo à equipe antes de aprovar.";
+    private static final String FOI_REMOVIDO =
+        "Esta pessoa não faz mais parte da equipe. Adicione de novo antes de aprovar.";
+
+    @Test
+    void aprovarNoEvento_lanca409QuandoJaRecusado() {
+        var id = UUID.randomUUID();
+        var eventoId = UUID.randomUUID();
+        var perfil = perfilPendente(eventoId, UUID.randomUUID());
+        perfil.recusar();
+        dadoOPerfil(id, eventoId, perfil);
+
+        espera(HttpStatus.CONFLICT, FOI_RECUSADO, () -> service.aprovar(eventoId, id));
+        assertThat(perfil.getStatusAprovacao()).isEqualTo(StatusAprovacao.REJEITADO);
+    }
+
+    @Test
+    void aprovarPeloEmail_naoDesfazUmaRecusa() {
+        var id = UUID.randomUUID();
+        var perfil = perfilPendente(UUID.randomUUID(), UUID.randomUUID());
+        perfil.recusar();
+        when(repository.findById(id)).thenReturn(Optional.of(perfil));
+
+        espera(HttpStatus.CONFLICT, FOI_RECUSADO, () -> service.aprovar(id));
+        assertThat(perfil.getStatusAprovacao()).isEqualTo(StatusAprovacao.REJEITADO);
+    }
+
+    @Test
+    void aprovarPeloEmail_recusaQuemFoiRemovido() {
+        var id = UUID.randomUUID();
+        var perfil = perfilPendente(UUID.randomUUID(), UUID.randomUUID());
+        perfil.desativar();
+        when(repository.findById(id)).thenReturn(Optional.of(perfil));
+
+        espera(HttpStatus.CONFLICT, FOI_REMOVIDO, () -> service.aprovar(id));
+    }
+
     @Test
     void recusar_marcaRejeitado() {
         var id = UUID.randomUUID();
