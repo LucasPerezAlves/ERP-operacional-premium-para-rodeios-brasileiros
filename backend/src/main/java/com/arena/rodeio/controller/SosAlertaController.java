@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,8 +43,9 @@ public class SosAlertaController {
     @PreAuthorize("hasAnyRole('OPERADOR', 'MASTER_ADMIN')")
     public ResponseEntity<SosAlertaResponse> registrar(
             @AuthenticationPrincipal Jwt jwt,
+            Authentication authentication,
             @Valid @RequestBody SosAlertaRequest request) {
-        var alerta = sosAlertaService.registrar(usuarioId(jwt), request);
+        var alerta = sosAlertaService.registrar(usuarioId(jwt), isMasterAdmin(authentication), request);
         return ResponseEntity
             .created(URI.create("/api/sos/" + alerta.id()))
             .body(alerta);
@@ -64,5 +66,10 @@ public class SosAlertaController {
 
     private static UUID usuarioId(Jwt jwt) {
         return UUID.fromString(jwt.getSubject());
+    }
+
+    private static boolean isMasterAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+            .anyMatch(authority -> "ROLE_MASTER_ADMIN".equals(authority.getAuthority()));
     }
 }
