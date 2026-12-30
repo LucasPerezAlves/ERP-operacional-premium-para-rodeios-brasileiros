@@ -1,12 +1,16 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Modal from "../ui/Modal";
 import Botao from "../ui/Botao";
+import CampoImagem from "../ui/CampoImagem";
 import type { DadosEvento } from "../../lib/api";
+import { enviarImagemEvento, validarImagemEvento } from "../../lib/upload";
 import type { Evento } from "../../hooks/useEventos";
 
 const CAMPO_TEXTO =
   "w-full rounded-lg border border-leather-500/50 bg-wood-900 p-2.5 text-[14px] text-leather-200 outline-none transition-colors duration-200 placeholder:text-leather-400/60 focus:border-gold-400 focus:ring-4 focus:ring-gold-400/20";
 const RUBRICA = "mb-1.5 block text-[13px] font-medium text-leather-200";
+
+type CampoDeImagem = "destaque" | "banner";
 
 /**
  * Cadastro/edição de Evento — formulário simples (Sprint 1: validar a
@@ -41,17 +45,76 @@ export default function EventoModal({
   const [imagemDestaqueUrl, setImagemDestaqueUrl] = useState(evento?.imagemDestaqueUrl ?? "");
   const [observacoes, setObservacoes] = useState(evento?.observacoes ?? "");
 
-  const podeConfirmar =
-    nome.trim().length > 0 && dataInicio.length > 0 && dataFim.length > 0 && !salvando;
+  // Imagens escolhidas sobem só ao salvar: cancelar não deixa arquivo órfão.
+  const [bannerArquivo, setBannerArquivo] = useState<File | null>(null);
+  const [destaqueArquivo, setDestaqueArquivo] = useState<File | null>(null);
+  const [erros, setErros] = useState<Partial<Record<CampoDeImagem, string | null>>>({});
+  const [enviandoImagem, setEnviandoImagem] = useState(false);
+  const ocupado = salvando || enviandoImagem;
 
-  function confirmar() {
+  // Fechar o modal durante o envio cancela o salvamento.
+  const aberto = useRef(true);
+  useEffect(() => {
+    aberto.current = true;
+    return () => {
+      aberto.current = false;
+    };
+  }, []);
+
+  function escolher(campo: CampoDeImagem, arquivo: File, definir: (arquivo: File) => void) {
+    const erro = validarImagemEvento(arquivo);
+    setErros((atual) => ({ ...atual, [campo]: erro }));
+    if (!erro) definir(arquivo);
+  }
+
+  /** URL final do campo; undefined se o envio falhou (o erro já fica na tela). */
+  async function resolverImagem(
+    campo: CampoDeImagem,
+    arquivo: File | null,
+    urlAtual: string,
+    aoEnviar: (url: string) => void,
+  ): Promise<string | undefined> {
+    if (!arquivo) return urlAtual;
+    try {
+      const url = await enviarImagemEvento(arquivo);
+      aoEnviar(url);
+      return url;
+    } catch (excecao) {
+      const mensagem = excecao instanceof Error ? excecao.message : "Falha ao enviar a imagem.";
+      setErros((atual) => ({ ...atual, [campo]: mensagem }));
+      return undefined;
+    }
+  }
+
+  const podeConfirmar =
+    nome.trim().length > 0 && dataInicio.length > 0 && dataFim.length > 0 && !ocupado;
+
+  async function confirmar() {
     if (!podeConfirmar) return;
+
+    setErros({});
+    setEnviandoImagem(true);
+    // Guarda a URL e solta o arquivo: tentar salvar de novo não reenvia a imagem.
+    const [destaqueFinal, bannerFinal] = await Promise.all([
+      resolverImagem("destaque", destaqueArquivo, imagemDestaqueUrl, (url) => {
+        setImagemDestaqueUrl(url);
+        setDestaqueArquivo(null);
+      }),
+      resolverImagem("banner", bannerArquivo, bannerUrl, (url) => {
+        setBannerUrl(url);
+        setBannerArquivo(null);
+      }),
+    ]);
+    if (!aberto.current) return;
+    setEnviandoImagem(false);
+    if (destaqueFinal === undefined || bannerFinal === undefined) return;
+
     onConfirmar({
       nome: nome.trim(),
       descricaoCurta: descricaoCurta.trim() || null,
       descricaoCompleta: descricaoCompleta.trim() || null,
-      bannerUrl: bannerUrl.trim() || null,
-      imagemDestaqueUrl: imagemDestaqueUrl.trim() || null,
+      bannerUrl: bannerFinal.trim() || null,
+      imagemDestaqueUrl: destaqueFinal.trim() || null,
       cidade: cidade.trim() || null,
       estado: estado.trim() || null,
       endereco: endereco.trim() || null,
@@ -212,29 +275,37 @@ export default function EventoModal({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className={RUBRICA} htmlFor="evento-banner">URL do banner</label>
-            <input
-              id="evento-banner"
-              type="text"
-              value={bannerUrl}
-              onChange={(e) => setBannerUrl(e.target.value)}
-              placeholder="Opcional"
-              className={CAMPO_TEXTO}
-            />
-          </div>
-          <div>
-            <label className={RUBRICA} htmlFor="evento-imagem-destaque">URL da imagem de destaque</label>
-            <input
-              id="evento-imagem-destaque"
-              type="text"
-              value={imagemDestaqueUrl}
-              onChange={(e) => setImagemDestaqueUrl(e.target.value)}
-              placeholder="Opcional"
-              className={CAMPO_TEXTO}
-            />
-          </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <CampoImagem
+            id="evento-imagem-destaque"
+            rotulo="Imagem de destaque"
+            ajuda="Cartaz que aparece no site. JPG, PNG ou WebP, até 5 MB."
+            arquivo={destaqueArquivo}
+            urlAtual={imagemDestaqueUrl}
+            erro={erros.destaque}
+            desabilitado={ocupado}
+            onEscolher={(arquivo) => escolher("destaque", arquivo, setDestaqueArquivo)}
+            onRemover={() => {
+              setDestaqueArquivo(null);
+              setImagemDestaqueUrl("");
+              setErros((atual) => ({ ...atual, destaque: null }));
+            }}
+          />
+          <CampoImagem
+            id="evento-banner"
+            rotulo="Banner"
+            ajuda="Usado no site só quando não há imagem de destaque."
+            arquivo={bannerArquivo}
+            urlAtual={bannerUrl}
+            erro={erros.banner}
+            desabilitado={ocupado}
+            onEscolher={(arquivo) => escolher("banner", arquivo, setBannerArquivo)}
+            onRemover={() => {
+              setBannerArquivo(null);
+              setBannerUrl("");
+              setErros((atual) => ({ ...atual, banner: null }));
+            }}
+          />
         </div>
 
         <div>
@@ -258,8 +329,8 @@ export default function EventoModal({
           variante="latao"
           tamanho="lg"
           disabled={!podeConfirmar}
-          carregando={salvando}
-          rotuloCarregando="Salvando..."
+          carregando={ocupado}
+          rotuloCarregando={enviandoImagem ? "Enviando imagem..." : "Salvando..."}
           onClick={confirmar}
         >
           Salvar
