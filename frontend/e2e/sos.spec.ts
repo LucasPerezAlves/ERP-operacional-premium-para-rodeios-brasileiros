@@ -11,6 +11,8 @@ const CAIXA = {
   nivelAlerta: "NORMAL",
 };
 
+const REGISTRADO = { id: "sos-1", criadoEm: "2027-01-22T20:00:00Z", saldoEmEspecie: 120 };
+
 /** Abre o PDV com caixa aberto e aciona o SOS; a API responde o que o teste pedir. */
 async function acionarSos(
   page: Page,
@@ -40,12 +42,64 @@ async function acionarSos(
 
 test("SOS registrado avisa a gerência com o número do registro", async ({ page }) => {
   const avisos = await acionarSos(page, (rota) =>
-    rota.fulfill({ status: 201, json: { id: "sos-1", criadoEm: "2027-01-22T20:00:00Z" } }),
+    rota.fulfill({ status: 201, json: REGISTRADO }),
   );
 
   await expect(page.getByText("Gerência acionada", { exact: true })).toBeVisible();
   expect(avisos).toHaveLength(1);
   expect(avisos[0]).toMatchObject({ id: "sos-1", caixaId: "caixa-1", categoria: "TROCO" });
+  // Saldo do servidor (120), não o que a tela mostrava (270): uma sangria não
+  // atualiza a tela do operador.
+  expect(avisos[0]).toMatchObject({ saldoEmEspecie: 120 });
+});
+
+test("acionar de novo limpa o motivo da recusa anterior", async ({ page }) => {
+  let tentativa = 0;
+  await acionarSos(page, (rota) =>
+    ++tentativa === 1
+      ? rota.fulfill({ status: 403, json: { mensagem: "Motivo antigo." } })
+      : rota.fulfill({ status: 201, json: REGISTRADO }),
+  );
+  await expect(page.getByRole("alert")).toContainText("Motivo antigo.");
+
+  await page.getByRole("button", { name: "SOS Gerência" }).click();
+  await page.getByRole("button", { name: "Preciso de troco" }).click();
+
+  await expect(page.getByText("Gerência acionada", { exact: true })).toBeVisible();
+  await expect(page.getByText("Motivo antigo.")).toHaveCount(0);
+});
+
+test("fechamento normal não leva um erro antigo para a tela inicial", async ({ page }) => {
+  let caixaAberto = true;
+  const { emitirMudanca } = await simularSupabase(page, {
+    papel: "OPERADOR",
+    perfisEvento: ["APROVADO"],
+    comSessao: true,
+  });
+  await simularApi(page, {
+    "GET /api/caixas/meu": (rota) =>
+      caixaAberto ? rota.fulfill({ json: CAIXA }) : rota.fulfill({ status: 204 }),
+    "POST /api/caixas/caixa-1/vender": (rota) =>
+      rota.fulfill({ status: 500, json: { mensagem: "Falha passageira na venda." } }),
+  });
+  await page.goto("/operador-dashboard/venda");
+  await page.getByRole("button", { name: /Cerveja/ }).click();
+  await page.getByRole("button", { name: "Pix" }).click();
+  await expect(page.getByRole("alert")).toContainText("Falha passageira na venda.");
+
+  caixaAberto = false;
+  await emitirMudanca("caixas", "UPDATE");
+
+  await expect(page.getByText("Aguardando gerência abrir caixa")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("API que não responde: o aviso sai em poucos segundos", async ({ page }) => {
+  const avisos = await acionarSos(page, () => new Promise(() => {}));
+
+  await expect(page.getByText("Gerência acionada", { exact: true })).toBeVisible({ timeout: 8000 });
+  expect(avisos).toHaveLength(1);
+  expect(avisos[0]).toMatchObject({ id: null, caixaId: "caixa-1" });
 });
 
 test("caixa de outro operador: mostra o motivo e não avisa a gerência", async ({ page }) => {

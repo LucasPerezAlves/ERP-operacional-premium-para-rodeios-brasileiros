@@ -62,6 +62,8 @@ export function useCaixa() {
   const [carregandoStatus, setCarregandoStatus] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  /** Por que o caixa sumiu, quando foi uma ação recusada que revelou isso. */
+  const [motivoFechamento, setMotivoFechamento] = useState<string | null>(null);
   const [sosStatus, setSosStatus] = useState<SosStatus>("idle");
   const sosTimeoutRef = useRef<number | null>(null);
 
@@ -69,6 +71,7 @@ export function useCaixa() {
     try {
       const resposta = await buscarMeuCaixa();
       setCaixa(resposta ? paraCaixaAtivo(resposta) : null);
+      if (resposta) setMotivoFechamento(null);
     } catch {
       // Falha ao consultar não deve travar a tela de status — tenta de novo
       // no próximo evento Realtime ou na próxima montagem.
@@ -149,6 +152,7 @@ export function useCaixa() {
         tocarErro();
         if (excecao instanceof ApiError && (excecao.status === 404 || excecao.status === 409)) {
           // Turno inexistente/fechado por fora (o Admin fechou): revalida o status
+          setMotivoFechamento(excecao.message);
           buscarStatus();
         }
         setErro(excecao instanceof ApiError ? excecao.message : "Falha ao registrar a venda.");
@@ -172,10 +176,12 @@ export function useCaixa() {
     async (categoria: CategoriaSos) => {
       if (!caixa || sosStatus !== "idle") return;
       setSosStatus("enviando");
+      setErro(null);
 
       const operadorNome = perfil?.nomeCompleto || perfil?.email || "Operador";
       let sosId: string | null = null;
       let horario = new Date().toISOString();
+      let saldoEmEspecie = caixa.saldoEmEspecieCentavos / 100;
 
       try {
         const registrado = await registrarSos(
@@ -186,12 +192,15 @@ export function useCaixa() {
         );
         sosId = registrado.id;
         horario = registrado.criadoEm;
+        // O do servidor: uma sangria não atualiza o saldo nesta tela
+        saldoEmEspecie = registrado.saldoEmEspecie;
       } catch (excecao) {
         // 403/409: a API está de pé e recusou (caixa de outra pessoa ou já
         // fechado). Avisar a gerência mesmo assim seria um alarme falso.
         if (excecao instanceof ApiError && (excecao.status === 403 || excecao.status === 409)) {
           tocarErro();
           setErro(excecao.message);
+          if (excecao.status === 409) setMotivoFechamento(excecao.message);
           setSosStatus("idle");
           void buscarStatus();
           return;
@@ -216,7 +225,7 @@ export function useCaixa() {
                     operadorId: userId,
                     operadorNome,
                     categoria,
-                    saldoEmEspecie: caixa.saldoEmEspecieCentavos / 100,
+                    saldoEmEspecie,
                     horario,
                   },
                 })
@@ -258,6 +267,7 @@ export function useCaixa() {
     enviando,
     erro,
     limparErro: () => setErro(null),
+    motivoFechamento,
     sosStatus,
     vender,
     chamarGerencia,

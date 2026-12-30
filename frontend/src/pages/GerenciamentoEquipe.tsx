@@ -495,13 +495,24 @@ export default function GerenciamentoEquipe() {
       )}
 
       {operadorParaRecusar && (
-        <Modal titulo="Recusar operador" onFechar={() => setOperadorParaRecusar(null)}>
+        <Modal
+          titulo="Recusar operador"
+          onFechar={() => {
+            // Com a recusa em andamento, fechar pareceria um cancelamento
+            if (decidindoId === null) setOperadorParaRecusar(null);
+          }}
+        >
           <p className="mt-4 text-[15px] text-leather-300">
             <span className="font-semibold text-leather-200">{operadorParaRecusar.nome}</span> não
             terá acesso a este evento. Você pode adicionar a pessoa de novo depois.
           </p>
           <div className="mt-6 grid grid-cols-2 gap-4">
-            <Botao variante="couro" tamanho="lg" onClick={() => setOperadorParaRecusar(null)}>
+            <Botao
+              variante="couro"
+              tamanho="lg"
+              disabled={decidindoId !== null}
+              onClick={() => setOperadorParaRecusar(null)}
+            >
               Voltar
             </Botao>
             <Botao

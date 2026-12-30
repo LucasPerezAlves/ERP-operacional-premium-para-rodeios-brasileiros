@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   aprovarPerfilEvento,
   atualizarPerfilEvento,
@@ -15,6 +15,9 @@ import { reaisParaCentavos } from "../lib/moeda";
 import { getSupabase } from "../lib/supabase";
 import { tocarErro, tocarSucesso } from "../lib/sons";
 import type { NivelAlertaNumerario } from "../lib/numerario";
+
+/** Vendas chegam em rajada: no máximo uma recarga ao vivo neste intervalo. */
+const INTERVALO_AO_VIVO_MS = 1000;
 
 export type StatusCaixaOperador = "ABERTO" | "FECHADO";
 
@@ -85,6 +88,59 @@ export function useGerenciamentoEquipe(eventoId: string | null) {
   const [salvandoLimitesId, setSalvandoLimitesId] = useState<string | null>(null);
   const [decidindoId, setDecidindoId] = useState<string | null>(null);
 
+  // Consultas podem se sobrepor: só vale resposta do evento em tela e mais
+  // nova que a última exibida, senão um saldo antigo voltaria para a tela.
+  const eventoAtualRef = useRef(eventoId);
+  eventoAtualRef.current = eventoId;
+  const ultimaConsultaRef = useRef(0);
+  const ultimaExibidaRef = useRef(0);
+
+  const consultar = useCallback(async (evento: string) => {
+    const consulta = ++ultimaConsultaRef.current;
+    const [equipe, caixasAbertos] = await Promise.all([
+      listarEquipeDoEvento(evento),
+      listarCaixasAbertos(),
+    ]);
+    if (eventoAtualRef.current !== evento || consulta < ultimaExibidaRef.current) return;
+    ultimaExibidaRef.current = consulta;
+
+    const caixaPorOperador = new Map(
+      caixasAbertos.map((caixa) => [caixa.operadorId, caixa]),
+    );
+
+    setOperadores(
+      equipe
+        // PENDENTE também aparece (só sem ações de caixa, que exigem
+        // aprovação prévia) — senão "Adicionar à Equipe" não dá retorno
+        // visual nenhum de que a pessoa realmente entrou no sistema.
+        .filter(
+          (p) =>
+            p.perfilAcesso === "OPERADOR" &&
+            p.ativo &&
+            (p.statusAprovacao === "APROVADO" || p.statusAprovacao === "PENDENTE"),
+        )
+        .map((p): Operador => {
+          const caixa = caixaPorOperador.get(p.funcionarioId);
+          return {
+            id: p.id,
+            funcionarioId: p.funcionarioId,
+            nome: p.nomeCompleto || p.email,
+            cargo: p.cargo,
+            fotoUrl: p.fotoUrl,
+            areaTrabalho: p.areaTrabalho,
+            statusAprovacao: p.statusAprovacao,
+            statusCaixa: caixa ? "ABERTO" : "FECHADO",
+            saldoAtualCentavos: caixa ? reaisParaCentavos(caixa.saldoEmEspecie) : 0,
+            caixaId: caixa?.id ?? null,
+            nivelAlerta: caixa?.nivelAlerta ?? "NORMAL",
+            limiteAtencaoCentavos: reaisParaCentavos(p.limiteAtencao),
+            limiteCriticoCentavos: reaisParaCentavos(p.limiteCritico),
+          };
+        }),
+    );
+  }, []);
+
+  /** Carga pedida por uma ação da gerência: mostra o carregamento e o erro. */
   const carregar = useCallback(async () => {
     if (!eventoId) {
       setOperadores([]);
@@ -95,51 +151,14 @@ export function useGerenciamentoEquipe(eventoId: string | null) {
     setCarregando(true);
     setErro(null);
     try {
-      const [equipe, caixasAbertos] = await Promise.all([
-        listarEquipeDoEvento(eventoId),
-        listarCaixasAbertos(),
-      ]);
-
-      const caixaPorOperador = new Map(
-        caixasAbertos.map((caixa) => [caixa.operadorId, caixa]),
-      );
-
-      setOperadores(
-        equipe
-          // PENDENTE também aparece (só sem ações de caixa, que exigem
-          // aprovação prévia) — senão "Adicionar à Equipe" não dá retorno
-          // visual nenhum de que a pessoa realmente entrou no sistema.
-          .filter(
-            (p) =>
-              p.perfilAcesso === "OPERADOR" &&
-              p.ativo &&
-              (p.statusAprovacao === "APROVADO" || p.statusAprovacao === "PENDENTE"),
-          )
-          .map((p): Operador => {
-            const caixa = caixaPorOperador.get(p.funcionarioId);
-            return {
-              id: p.id,
-              funcionarioId: p.funcionarioId,
-              nome: p.nomeCompleto || p.email,
-              cargo: p.cargo,
-              fotoUrl: p.fotoUrl,
-              areaTrabalho: p.areaTrabalho,
-              statusAprovacao: p.statusAprovacao,
-              statusCaixa: caixa ? "ABERTO" : "FECHADO",
-              saldoAtualCentavos: caixa ? reaisParaCentavos(caixa.saldoEmEspecie) : 0,
-              caixaId: caixa?.id ?? null,
-              nivelAlerta: caixa?.nivelAlerta ?? "NORMAL",
-              limiteAtencaoCentavos: reaisParaCentavos(p.limiteAtencao),
-              limiteCriticoCentavos: reaisParaCentavos(p.limiteCritico),
-            };
-          }),
-      );
+      await consultar(eventoId);
     } catch (excecao) {
+      if (eventoAtualRef.current !== eventoId) return;
       setErro(excecao instanceof ApiError ? excecao.message : "Falha ao carregar a equipe.");
     } finally {
-      setCarregando(false);
+      if (eventoAtualRef.current === eventoId) setCarregando(false);
     }
-  }, [eventoId]);
+  }, [eventoId, consultar]);
 
   useEffect(() => {
     carregar();
@@ -147,21 +166,34 @@ export function useGerenciamentoEquipe(eventoId: string | null) {
 
   // Realtime em "vendas" (008.sql): qualquer venda em qualquer caixa pode
   // mudar o nível de alerta de numerário — revalida via API (nunca confia
-  // no payload bruto, mesmo padrão de useCaixa.ts).
+  // no payload bruto, mesmo padrão de useCaixa.ts). A recarga é silenciosa:
+  // com a casa cheia, esconder a lista a cada venda impediria a gerência de
+  // clicar em qualquer coisa.
   useEffect(() => {
+    if (!eventoId) return;
+    let agendada: number | null = null;
+
     const canal = getSupabase()
       .channel("gerenciamento-equipe-vendas")
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "vendas" },
-        () => carregar(),
+        () => {
+          if (agendada !== null) return;
+          agendada = window.setTimeout(() => {
+            agendada = null;
+            // Falha silenciosa: a próxima venda tenta de novo
+            consultar(eventoId).catch(() => {});
+          }, INTERVALO_AO_VIVO_MS);
+        },
       )
       .subscribe();
 
     return () => {
+      if (agendada !== null) window.clearTimeout(agendada);
       void getSupabase().removeChannel(canal);
     };
-  }, [carregar]);
+  }, [eventoId, consultar]);
 
   const operadoresFiltrados = useMemo(
     () => filtrarPorArea(filtrarPorBusca(operadores, busca), areaSelecionada),
