@@ -1,7 +1,7 @@
 # Etapa 1: Estabilização — Design
 
 **Data:** 2026-12-29
-**Status:** Aguardando aprovação
+**Status:** Aprovado em 2026-12-29, com três ajustes (ver "Ajustes da aprovação")
 **Migration nova:** `015_realtime_e_storage.sql`
 **Depende de:** PR #10 (correção do login)
 
@@ -14,6 +14,16 @@ existem no navegador ou no Supabase. O login quebrado (PR #10) foi a primeira.
 O objetivo é ter a operação básica funcionando de ponta a ponta (admin
 adiciona e aprova um operador, abre o caixa, o operador vende, a gerência
 acompanha) antes de seguir para a fatia 3 dos Contextos Hierárquicos.
+
+## Ajustes da aprovação
+
+1. **Envio de imagens de evento só para a gerência.** A política atual de
+   `eventos-imagens` aceita qualquer usuário logado. A migration 015 a troca por
+   uma exclusiva de `MASTER_ADMIN` ativo (item 7).
+2. **"Esqueci minha senha" adiado** para a etapa de publicação, porque depende de
+   SMTP próprio e do endereço final do site (item 4).
+3. **Operador recusado pode ser adicionado de novo** (decisão técnica do plano).
+   Hoje ele some da lista, mas readicioná-lo responde "já faz parte da equipe".
 
 ## Escopo
 
@@ -73,7 +83,7 @@ a chave pública do front pode forjar um aviso nele. Fechar isso exige canais
 privados do Supabase e fica para a fatia 3, que já vai separar o canal por
 evento.
 
-### 4. "Esqueci minha senha" (opcional)
+### 4. "Esqueci minha senha" (adiado para a etapa de publicação)
 
 Link na tela de login, envio pelo Supabase Auth e página nova
 `/redefinir-senha`. A resposta é sempre a mesma, exista ou não o e-mail.
@@ -104,12 +114,13 @@ GitHub Actions em todo PR e na `main`, com três jobs paralelos:
 
 O bucket `eventos-imagens` e suas duas políticas existem no Supabase, mas em
 nenhum script do repositório. A migration 015 os registra, para um banco novo
-nascer completo. Não muda nada no banco atual.
+nascer completo. No banco atual, a única mudança é a política de envio, que
+passa a exigir `MASTER_ADMIN` ativo.
 
 ## Fora de escopo
 
 - Filtrar leituras por evento (fatia 3).
-- Publicação, endereço público e webhook do e-mail.
+- Publicação, endereço público, webhook do e-mail e "Esqueci minha senha".
 - Canal de SOS privado (fatia 3).
 - Limpeza dos dados de teste (2 eventos e contas de exemplo).
 
@@ -121,16 +132,17 @@ nascer completo. Não muda nada no banco atual.
 - Um operador não consegue ler `vendas` direto pelo Supabase.
 - Admin adiciona e aprova um operador só pela interface, e ele entra.
 - SOS com o caixa de outro operador responde 403.
+- Um operador logado não consegue enviar arquivo para `eventos-imagens`.
+- Um operador recusado pode ser adicionado de novo ao mesmo evento.
 - Nenhum alerta do `npm audit` nas dependências de produção.
 - CI verde no PR.
 
 ## Entrega
 
-Três PRs pequenos, nesta ordem:
+Dois PRs pequenos, nesta ordem:
 
 1. **CI:** Maven Wrapper, dependências, CI e teste de login.
 2. **Operação ao vivo:** migration 015, SOS e aprovação pela tela.
-3. **Senha:** "Esqueci minha senha", se aprovado.
 
 A migration é aplicada no Supabase só depois de revisada no PR 2. Cada regra
 nova do back-end nasce com teste.
