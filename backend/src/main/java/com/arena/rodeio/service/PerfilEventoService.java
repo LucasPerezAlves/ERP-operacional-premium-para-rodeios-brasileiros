@@ -57,11 +57,12 @@ public class PerfilEventoService {
         var existente = repository.findByEventoIdAndFuncionarioId(eventoId, funcionario.getId());
         if (existente.isPresent()) {
             var perfilEvento = existente.get();
-            if (perfilEvento.isAtivo()) {
+            var recusado = perfilEvento.getStatusAprovacao() == StatusAprovacao.REJEITADO;
+            if (perfilEvento.isAtivo() && !recusado) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Este funcionário já faz parte da equipe deste evento.");
             }
-            // Readicionar alguém removido antes: reativa e volta a PENDENTE
+            // Readicionar alguém removido ou recusado antes: reativa e volta a PENDENTE
             // (regra inegociável nº 5 — precisa passar pela aprovação de
             // novo), em vez de deixar a unique constraint travar para sempre.
             perfilEvento.reativar(
@@ -176,6 +177,39 @@ public class PerfilEventoService {
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "Perfil de equipe não encontrado."));
         perfilEvento.aprovar();
+        return PerfilEventoResponse.from(perfilEvento, buscarIdentidade(perfilEvento.getFuncionarioId()));
+    }
+
+    /** Aprovação pela tela da gerência, limitada ao evento da URL. */
+    @Transactional
+    public PerfilEventoResponse aprovar(UUID eventoId, UUID id) {
+        var perfilEvento = buscarEntidade(eventoId, id);
+        if (!perfilEvento.isAtivo()) {
+            // Aprovar um perfil removido pareceria dar certo, mas não daria acesso.
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Esta pessoa não faz mais parte da equipe. Adicione de novo antes de aprovar.");
+        }
+        perfilEvento.aprovar();
+        return PerfilEventoResponse.from(perfilEvento, buscarIdentidade(perfilEvento.getFuncionarioId()));
+    }
+
+    /**
+     * Recusa pela tela da gerência. Idempotente. Nunca desfaz uma aprovação:
+     * quem recusa com a página desatualizada tiraria do ar um operador que
+     * outro admin acabou de aprovar e que já pode estar vendendo.
+     */
+    @Transactional
+    public PerfilEventoResponse recusar(UUID eventoId, UUID id) {
+        var perfilEvento = buscarEntidade(eventoId, id);
+        if (!perfilEvento.isAtivo()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Esta pessoa não faz mais parte da equipe.");
+        }
+        if (perfilEvento.getStatusAprovacao() == StatusAprovacao.APROVADO) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Este operador já foi aprovado. Atualize a página.");
+        }
+        perfilEvento.recusar();
         return PerfilEventoResponse.from(perfilEvento, buscarIdentidade(perfilEvento.getFuncionarioId()));
     }
 

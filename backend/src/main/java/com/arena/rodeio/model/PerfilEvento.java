@@ -92,6 +92,10 @@ public class PerfilEvento {
         this.statusAprovacao = StatusAprovacao.APROVADO;
     }
 
+    public void recusar() {
+        this.statusAprovacao = StatusAprovacao.REJEITADO;
+    }
+
     public void desativar() {
         this.ativo = false;
     }
