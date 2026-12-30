@@ -61,6 +61,11 @@ const FICAM: Array<[string, Cenario, string]> = [
     { papel: "OPERADOR", perfisEvento: ["REJEITADO"] },
     "Seu cadastro foi recusado pela gerência.",
   ],
+  [
+    "operador aprovado e depois removido da equipe",
+    { papel: "OPERADOR", perfisEventoInativos: ["APROVADO"] },
+    "Sua entrada ainda não foi autorizada pela gerência.",
+  ],
 ];
 
 for (const [nome, cenario, mensagem] of FICAM) {
