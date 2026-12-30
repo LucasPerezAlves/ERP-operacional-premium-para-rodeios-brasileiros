@@ -50,6 +50,11 @@ public class AprovacaoController {
                 pagina("Porteira liberada!",
                     HtmlUtils.htmlEscape(nome) + " foi aprovado e já pode entrar na arena."));
         } catch (ResponseStatusException exception) {
+            if (exception.getStatusCode() != HttpStatus.NOT_FOUND) {
+                return ResponseEntity.status(exception.getStatusCode())
+                    .body(pagina("Aprovação não realizada",
+                        HtmlUtils.htmlEscape(String.valueOf(exception.getReason()))));
+            }
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(pagina("Cadastro não encontrado",
                     "Este cadastro não existe mais no sistema."));

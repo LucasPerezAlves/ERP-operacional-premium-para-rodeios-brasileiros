@@ -48,8 +48,8 @@ jobs:
       - run: npm run build
 
   # Supabase e API simulados (frontend/e2e/apoio.ts): nenhum segredo aqui.
-  login:
-    name: Login no navegador
+  navegador:
+    name: Testes no navegador
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:

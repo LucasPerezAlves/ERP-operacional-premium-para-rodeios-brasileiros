@@ -143,6 +143,7 @@ async function request<T>(
   caminho: string,
   metodo: "GET" | "POST" | "PUT",
   corpo?: unknown,
+  sinal?: AbortSignal,
 ): Promise<T | null> {
   const { data } = await getSupabase().auth.getSession();
   const token = data.session?.access_token;
@@ -160,6 +161,7 @@ async function request<T>(
         "Content-Type": "application/json",
       },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      signal: sinal,
     });
   } catch {
     throw new ApiError(0, "Sem conexão com a arena. Verifique a rede e tente de novo.");
@@ -239,6 +241,9 @@ export function fecharCaixa(
   }) as Promise<CaixaApi>;
 }
 
+/** Um pedido de socorro não pode esperar um servidor travado. */
+const PRAZO_DO_SOS_MS = 5000;
+
 /** Histórico do SOS (Master Admin backlog, item 1) — o acionamento em tempo
  * real acontece via Supabase Realtime Broadcast; isto só persiste o registro. */
 export function registrarSos(
@@ -247,12 +252,17 @@ export function registrarSos(
   categoria: CategoriaSos,
   saldoEmEspecieCentavos: number,
 ): Promise<SosAlertaApi> {
-  return request<SosAlertaApi>("/api/sos", "POST", {
-    caixaId,
-    operadorNome,
-    categoria,
-    saldoEmEspecie: centavosParaReais(saldoEmEspecieCentavos),
-  }) as Promise<SosAlertaApi>;
+  return request<SosAlertaApi>(
+    "/api/sos",
+    "POST",
+    {
+      caixaId,
+      operadorNome,
+      categoria,
+      saldoEmEspecie: centavosParaReais(saldoEmEspecieCentavos),
+    },
+    AbortSignal.timeout(PRAZO_DO_SOS_MS),
+  ) as Promise<SosAlertaApi>;
 }
 
 /** Exclusivo do Admin: hidrata o painel com SOS abertos antes desta sessão. */
@@ -335,6 +345,22 @@ export function atualizarPerfilEvento(
     limiteAtencao: centavosParaReais(dados.limiteAtencaoCentavos),
     limiteCritico: centavosParaReais(dados.limiteCriticoCentavos),
   }) as Promise<PerfilEventoApi>;
+}
+
+/** Exclusivo do Admin — libera o operador neste evento (regra inegociável nº 5). */
+export function aprovarPerfilEvento(eventoId: string, id: string): Promise<PerfilEventoApi> {
+  return request<PerfilEventoApi>(
+    `/api/eventos/${eventoId}/equipe/${id}/aprovar`,
+    "PUT",
+  ) as Promise<PerfilEventoApi>;
+}
+
+/** Exclusivo do Admin — recusa o operador neste evento; dá para adicionar de novo. */
+export function recusarPerfilEvento(eventoId: string, id: string): Promise<PerfilEventoApi> {
+  return request<PerfilEventoApi>(
+    `/api/eventos/${eventoId}/equipe/${id}/recusar`,
+    "PUT",
+  ) as Promise<PerfilEventoApi>;
 }
 
 export interface EquipeResumoApi {

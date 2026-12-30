@@ -266,6 +266,9 @@ export default function GerenciamentoEquipe() {
     handleRegistrarSangria,
     salvandoLimitesId,
     handleAtualizarLimites,
+    decidindoId,
+    handleAprovar,
+    handleRecusar,
     recarregar,
   } = useGerenciamentoEquipe(eventoId);
 
@@ -279,6 +282,7 @@ export default function GerenciamentoEquipe() {
     sangria: SangriaApi;
   } | null>(null);
   const [operadorParaLimites, setOperadorParaLimites] = useState<Operador | null>(null);
+  const [operadorParaRecusar, setOperadorParaRecusar] = useState<Operador | null>(null);
   const [mostrarValoresHora, setMostrarValoresHora] = useState(false);
   const [mostrarAdicionarEquipe, setMostrarAdicionarEquipe] = useState(false);
   const [adicionandoEquipe, setAdicionandoEquipe] = useState(false);
@@ -308,6 +312,13 @@ export default function GerenciamentoEquipe() {
     if (sucesso) {
       setOperadorParaLimites(null);
     }
+  }
+
+  async function confirmarRecusa() {
+    if (!operadorParaRecusar) return;
+    await handleRecusar(operadorParaRecusar.id);
+    // Fecha também quando falha: o motivo aparece no alerta da página.
+    setOperadorParaRecusar(null);
   }
 
   async function confirmarAdicionarEquipe(dados: DadosAdicionarEquipe) {
@@ -431,6 +442,9 @@ export default function GerenciamentoEquipe() {
               onFecharCaixa={setOperadorParaFechar}
               onRegistrarSangria={setOperadorParaSangria}
               onEditarLimites={setOperadorParaLimites}
+              decidindo={decidindoId === operador.id}
+              onAprovar={(escolhido) => void handleAprovar(escolhido.id)}
+              onRecusar={setOperadorParaRecusar}
             />
           ))}
         </div>
@@ -478,6 +492,40 @@ export default function GerenciamentoEquipe() {
           onConfirmar={confirmarLimites}
           onCancelar={() => setOperadorParaLimites(null)}
         />
+      )}
+
+      {operadorParaRecusar && (
+        <Modal
+          titulo="Recusar operador"
+          onFechar={() => {
+            // Com a recusa em andamento, fechar pareceria um cancelamento
+            if (decidindoId === null) setOperadorParaRecusar(null);
+          }}
+        >
+          <p className="mt-4 text-[15px] text-leather-300">
+            <span className="font-semibold text-leather-200">{operadorParaRecusar.nome}</span> não
+            terá acesso a este evento. Você pode adicionar a pessoa de novo depois.
+          </p>
+          <div className="mt-6 grid grid-cols-2 gap-4">
+            <Botao
+              variante="couro"
+              tamanho="lg"
+              disabled={decidindoId !== null}
+              onClick={() => setOperadorParaRecusar(null)}
+            >
+              Voltar
+            </Botao>
+            <Botao
+              variante="lampiao"
+              tamanho="lg"
+              carregando={decidindoId === operadorParaRecusar.id}
+              rotuloCarregando="Recusando..."
+              onClick={confirmarRecusa}
+            >
+              Recusar operador
+            </Botao>
+          </div>
+        </Modal>
       )}
 
       {mostrarValoresHora && (

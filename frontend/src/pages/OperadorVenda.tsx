@@ -65,6 +65,7 @@ export default function OperadorVenda() {
     enviando,
     erro,
     limparErro,
+    motivoFechamento,
     sosStatus,
     vender,
     chamarGerencia,
@@ -102,9 +103,16 @@ export default function OperadorVenda() {
     );
   }
 
-  // Sem caixa aberto: não há o que vender — volta pra landing de funções.
+  // Sem caixa aberto: não há o que vender — volta pra landing de funções,
+  // levando o motivo quando foi uma ação recusada que revelou o fechamento.
   if (!caixa) {
-    return <Navigate to="/operador-dashboard" replace />;
+    return (
+      <Navigate
+        to="/operador-dashboard"
+        replace
+        state={motivoFechamento ? { aviso: motivoFechamento } : null}
+      />
+    );
   }
 
   return (

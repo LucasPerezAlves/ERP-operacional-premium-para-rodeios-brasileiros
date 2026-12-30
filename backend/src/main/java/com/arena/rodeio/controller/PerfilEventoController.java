@@ -61,6 +61,18 @@ public class PerfilEventoController {
         return service.atualizar(eventoId, id, request);
     }
 
+    @PutMapping("/{id}/aprovar")
+    @PreAuthorize("hasRole('MASTER_ADMIN')")
+    public PerfilEventoResponse aprovar(@PathVariable UUID eventoId, @PathVariable UUID id) {
+        return service.aprovar(eventoId, id);
+    }
+
+    @PutMapping("/{id}/recusar")
+    @PreAuthorize("hasRole('MASTER_ADMIN')")
+    public PerfilEventoResponse recusar(@PathVariable UUID eventoId, @PathVariable UUID id) {
+        return service.recusar(eventoId, id);
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('MASTER_ADMIN')")
     public PerfilEventoResponse desativar(@PathVariable UUID eventoId, @PathVariable UUID id) {
