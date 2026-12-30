@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../../lib/auth";
 import { useSidebar } from "../../hooks/useSidebar";
 import {
@@ -6,6 +7,7 @@ import {
   BrasaoIcon,
   CaixoteIcon,
   DistintivoIcon,
+  GalpaoIcon,
   HorseshoeIcon,
   LivroCaixaIcon,
   PlacaIcon,
@@ -157,7 +159,12 @@ function ConteudoSidebar({
           ))}
         </SidebarSection>
 
-        <SidebarSection rotulo="No curral" recolhida={recolhida} className="mt-4">
+        {/* Recolhida não rola: em tela baixa os inativos cedem lugar a "Sair" */}
+        <SidebarSection
+          rotulo="No curral"
+          recolhida={recolhida}
+          className={`mt-4 ${recolhida ? "[@media(max-height:930px)]:hidden" : ""}`}
+        >
           {ITENS_NO_CURRAL.map((item) => (
             <SidebarItem key={item.rotulo} item={item} recolhida={recolhida} />
           ))}
@@ -173,6 +180,8 @@ function ConteudoSidebar({
 function RodapeUsuario({ recolhida }: { recolhida: boolean }) {
   const { perfil, sair } = useAuth();
   const nome = perfil?.nomeCompleto || perfil?.email || "Gerência";
+  const acao =
+    "group relative flex min-h-11 w-full touch-manipulation items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 border-leather-500/60 px-2 text-sm font-semibold text-leather-200 transition-colors duration-200 ease-couro hover:border-gold-400 hover:text-gold-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/30";
 
   return (
     <div
@@ -195,17 +204,19 @@ function RodapeUsuario({ recolhida }: { recolhida: boolean }) {
           </div>
         )}
       </div>
-      <button
-        type="button"
-        onClick={sair}
-        className={`group relative mt-3 flex min-h-11 w-full touch-manipulation items-center gap-3 rounded-lg border-2 border-leather-500/60 text-sm font-semibold text-leather-200 transition-colors duration-200 ease-couro hover:border-gold-400 hover:text-gold-300 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/30 ${
-          recolhida ? "justify-center px-0" : "px-3"
-        }`}
-      >
-        <SetaEsquerdaIcon className="h-4 w-4 shrink-0" />
-        {recolhida ? <span className="sr-only">Sair</span> : "Sair"}
-        <SidebarTooltip rotulo="Sair" visivel={recolhida} />
-      </button>
+      <div className={`mt-3 grid gap-2 ${recolhida ? "grid-cols-1" : "grid-cols-[1.35fr_1fr]"}`}>
+        {/* Só navega: a sessão continua ativa e o site mostra "Ir ao painel" */}
+        <Link to="/" className={acao}>
+          <GalpaoIcon className="h-4 w-4 shrink-0" />
+          {recolhida ? <span className="sr-only">Ver o site</span> : "Ver o site"}
+          <SidebarTooltip rotulo="Ver o site" visivel={recolhida} />
+        </Link>
+        <button type="button" onClick={sair} className={acao}>
+          <SetaEsquerdaIcon className="h-4 w-4 shrink-0" />
+          {recolhida ? <span className="sr-only">Sair</span> : "Sair"}
+          <SidebarTooltip rotulo="Sair" visivel={recolhida} />
+        </button>
+      </div>
     </div>
   );
 }

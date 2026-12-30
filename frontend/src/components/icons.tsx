@@ -150,6 +150,21 @@ export function CameraIcon({ className = "h-5 w-5" }: { className?: string }) {
   );
 }
 
+/** Galpão — volta ao site público. */
+export function GalpaoIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden>
+      <path
+        d="M3.5 11 12 4.5l8.5 6.5M5.5 9.7V19.5h13V9.7M9.5 19.5V14h5v5.5"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /** Lupa — campo de busca. */
 export function SearchIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
