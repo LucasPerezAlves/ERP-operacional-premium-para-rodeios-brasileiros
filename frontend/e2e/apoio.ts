@@ -11,6 +11,8 @@ export interface Cenario {
   perfisEventoInativos?: StatusAprovacao[];
   /** Atraso da 1ª e da 2ª leitura do perfil, em ms. */
   atrasoPerfilMs?: [number, number];
+  /** Começa com a sessão já aberta, sem passar pelo login. */
+  comSessao?: boolean;
 }
 
 const USUARIO_ID = "00000000-0000-4000-8000-000000000001";
@@ -99,6 +101,12 @@ async function responderTabela(rota: Route, tabela: string, linhas: Linha[]) {
 export async function simularSupabase(page: Page, cenario: Cenario): Promise<void> {
   const { papel, perfisEvento = [], perfisEventoInativos = [], atrasoPerfilMs = [0, 0] } = cenario;
   let leiturasDoPerfil = 0;
+
+  if (cenario.comSessao) {
+    await page.addInitScript((sessao) => {
+      localStorage.setItem("sb-exemplo-auth-token", JSON.stringify(sessao));
+    }, sessaoFalsa());
+  }
 
   const perfis: Linha[] = [
     { id: USUARIO_ID, nome_completo: "[TESTE] Pessoa", perfil_acesso: papel, ativo: true },

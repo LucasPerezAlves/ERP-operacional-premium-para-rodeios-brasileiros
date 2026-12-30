@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  aprovarPerfilEvento,
   atualizarPerfilEvento,
   fecharCaixa,
   listarCaixasAbertos,
   listarEquipeDoEvento,
+  recusarPerfilEvento,
   registrarSangria,
   ApiError,
   type CaixaApi,
@@ -81,6 +83,7 @@ export function useGerenciamentoEquipe(eventoId: string | null) {
   const [fechandoId, setFechandoId] = useState<string | null>(null);
   const [registrandoSangriaId, setRegistrandoSangriaId] = useState<string | null>(null);
   const [salvandoLimitesId, setSalvandoLimitesId] = useState<string | null>(null);
+  const [decidindoId, setDecidindoId] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     if (!eventoId) {
@@ -277,6 +280,47 @@ export function useGerenciamentoEquipe(eventoId: string | null) {
     [operadores, eventoId, carregar],
   );
 
+  /**
+   * Aprovação de Gerência pela tela (regra inegociável nº 5). Se o servidor
+   * recusar (ex.: outro admin decidiu antes), recarrega a lista e mantém o
+   * motivo visível — carregar() limpa o erro, por isso ele vem depois.
+   */
+  const decidir = useCallback(
+    async (
+      acao: typeof aprovarPerfilEvento,
+      perfilEventoId: string,
+      mensagemPadrao: string,
+    ): Promise<boolean> => {
+      if (!eventoId) return false;
+
+      setDecidindoId(perfilEventoId);
+      setErro(null);
+      try {
+        await acao(eventoId, perfilEventoId);
+        tocarSucesso();
+        await carregar();
+        return true;
+      } catch (excecao) {
+        tocarErro();
+        await carregar();
+        setErro(excecao instanceof ApiError ? excecao.message : mensagemPadrao);
+        return false;
+      } finally {
+        setDecidindoId(null);
+      }
+    },
+    [eventoId, carregar],
+  );
+
+  const handleAprovar = useCallback(
+    (id: string) => decidir(aprovarPerfilEvento, id, "Falha ao aprovar o operador."),
+    [decidir],
+  );
+  const handleRecusar = useCallback(
+    (id: string) => decidir(recusarPerfilEvento, id, "Falha ao recusar o operador."),
+    [decidir],
+  );
+
   return {
     operadores: operadoresFiltrados,
     totalOperadores: operadores.length,
@@ -295,6 +339,9 @@ export function useGerenciamentoEquipe(eventoId: string | null) {
     handleRegistrarSangria,
     salvandoLimitesId,
     handleAtualizarLimites,
+    decidindoId,
+    handleAprovar,
+    handleRecusar,
     recarregar: carregar,
   };
 }
