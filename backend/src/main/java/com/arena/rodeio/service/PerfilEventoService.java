@@ -176,18 +176,26 @@ public class PerfilEventoService {
         var perfilEvento = repository.findById(id)
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "Perfil de equipe não encontrado."));
-        perfilEvento.aprovar();
-        return PerfilEventoResponse.from(perfilEvento, buscarIdentidade(perfilEvento.getFuncionarioId()));
+        return aprovar(perfilEvento);
     }
 
     /** Aprovação pela tela da gerência, limitada ao evento da URL. */
     @Transactional
     public PerfilEventoResponse aprovar(UUID eventoId, UUID id) {
-        var perfilEvento = buscarEntidade(eventoId, id);
+        return aprovar(buscarEntidade(eventoId, id));
+    }
+
+    /** Mesma regra para a tela e para o link do e-mail, que não expira. */
+    private PerfilEventoResponse aprovar(PerfilEvento perfilEvento) {
         if (!perfilEvento.isAtivo()) {
             // Aprovar um perfil removido pareceria dar certo, mas não daria acesso.
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Esta pessoa não faz mais parte da equipe. Adicione de novo antes de aprovar.");
+        }
+        if (perfilEvento.getStatusAprovacao() == StatusAprovacao.REJEITADO) {
+            // Um link antigo ou uma página desatualizada desfaria a recusa em silêncio.
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Este operador foi recusado. Adicione de novo à equipe antes de aprovar.");
         }
         perfilEvento.aprovar();
         return PerfilEventoResponse.from(perfilEvento, buscarIdentidade(perfilEvento.getFuncionarioId()));

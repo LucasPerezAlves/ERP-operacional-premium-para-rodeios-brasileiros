@@ -1,6 +1,6 @@
 -- Verifica as regras da 015 sem deixar rastro: tudo acontece numa transacao
 -- desfeita no final. Falha com "raise exception" na primeira regra quebrada.
--- Precisa de um MASTER_ADMIN, um OPERADOR e um evento cadastrados.
+-- Precisa de um MASTER_ADMIN, um OPERADOR sem caixa aberto e um evento.
 
 begin;
 
@@ -14,11 +14,15 @@ declare
 begin
   select id into v_admin from public.perfis_funcionarios
     where perfil_acesso = 'MASTER_ADMIN' and ativo limit 1;
-  select id into v_operador from public.perfis_funcionarios
-    where perfil_acesso = 'OPERADOR' and ativo limit 1;
+  -- Sem caixa aberto: so pode haver um por operador
+  select p.id into v_operador from public.perfis_funcionarios p
+    where p.perfil_acesso = 'OPERADOR' and p.ativo
+      and not exists (select 1 from public.caixas c
+                      where c.operador_id = p.id and c.status = 'ABERTO')
+    limit 1;
   select id into v_evento from public.eventos limit 1;
   if v_admin is null or v_operador is null or v_evento is null then
-    raise exception 'Faltam dados: preciso de um MASTER_ADMIN, um OPERADOR e um evento.';
+    raise exception 'Faltam dados: preciso de um MASTER_ADMIN, um OPERADOR sem caixa aberto e um evento.';
   end if;
 
   -- Atualizacao ao vivo ------------------------------------------------------
