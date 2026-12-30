@@ -97,8 +97,56 @@ async function responderTabela(rota: Route, tabela: string, linhas: Linha[]) {
   return rota.fulfill({ json: encontradas });
 }
 
+/**
+ * Broadcast do Realtime (realtime-js 2.x): um byte de tipo, seis de tamanhos,
+ * os textos (join_ref, ref, tópico, evento, metadados) e o conteúdo em JSON.
+ */
+function lerBroadcast(quadro: Buffer): { topico: string; evento: string; conteudo: unknown } | null {
+  const TIPO_BROADCAST = 3;
+  const CABECALHO = 7;
+  if (quadro[0] !== TIPO_BROADCAST) return null;
+
+  let posicao = CABECALHO;
+  const [, , topico, evento] = [1, 2, 3, 4, 5].map((indice) => {
+    const texto = quadro.toString("utf8", posicao, posicao + quadro[indice]);
+    posicao += quadro[indice];
+    return texto;
+  });
+  return { topico, evento, conteudo: JSON.parse(quadro.toString("utf8", posicao)) };
+}
+
+/** Realtime simulado: aceita as assinaturas e guarda os avisos "sos" enviados. */
+async function simularRealtime(page: Page): Promise<unknown[]> {
+  const broadcastsSos: unknown[] = [];
+
+  await page.routeWebSocket(/exemplo\.supabase\.co/, (conexao) => {
+    conexao.onMessage((mensagem) => {
+      if (typeof mensagem !== "string") {
+        const aviso = lerBroadcast(mensagem);
+        if (aviso?.topico === "realtime:arena-sos" && aviso.evento === "sos") {
+          broadcastsSos.push(aviso.conteudo);
+        }
+        return;
+      }
+
+      const [joinRef, ref, topico, evento, conteudo] = JSON.parse(mensagem);
+      if (!["phx_join", "phx_leave", "heartbeat"].includes(evento)) return;
+      const assinaturas: object[] = conteudo?.config?.postgres_changes ?? [];
+      const response = { postgres_changes: assinaturas.map((item, id) => ({ ...item, id })) };
+      conexao.send(
+        JSON.stringify([joinRef, ref, topico, "phx_reply", { status: "ok", response }]),
+      );
+    });
+  });
+
+  return broadcastsSos;
+}
+
 /** Intercepta todo o tráfego do Supabase (HTTP e WebSocket) e as fontes externas. */
-export async function simularSupabase(page: Page, cenario: Cenario): Promise<void> {
+export async function simularSupabase(
+  page: Page,
+  cenario: Cenario,
+): Promise<{ broadcastsSos: unknown[] }> {
   const { papel, perfisEvento = [], perfisEventoInativos = [], atrasoPerfilMs = [0, 0] } = cenario;
   let leiturasDoPerfil = 0;
 
@@ -119,9 +167,7 @@ export async function simularSupabase(page: Page, cenario: Cenario): Promise<voi
   // Um CDN lento não pode reprovar o teste: a página usa a fonte reserva.
   await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (rota) => rota.abort());
 
-  await page.routeWebSocket(/exemplo\.supabase\.co/, () => {
-    // Aceita a conexão e fica em silêncio: o login não depende do Realtime.
-  });
+  const broadcastsSos = await simularRealtime(page);
 
   await page.route("https://exemplo.supabase.co/**", async (rota) => {
     const { pathname } = new URL(rota.request().url());
@@ -139,6 +185,8 @@ export async function simularSupabase(page: Page, cenario: Cenario): Promise<voi
     }
     return recusarNaoSimulada(rota);
   });
+
+  return { broadcastsSos };
 }
 
 /** Responde às rotas da API, com chaves no formato "GET /api/caixas/meu". */
