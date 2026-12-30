@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAcessoPainel } from "../../hooks/useAcessoPainel";
 import PlacaMarca from "../ui/PlacaMarca";
 
 const LINK =
@@ -6,6 +7,8 @@ const LINK =
 
 /** Topo do site: a placa da marca pendurada por cima da cena, menu à direita. */
 export default function LandingHeader({ balanca = false }: { balanca?: boolean }) {
+  const acesso = useAcessoPainel();
+
   return (
     <header className="absolute inset-x-0 top-0 z-40">
       <div className="flex items-start justify-between px-5 md:px-10">
@@ -31,10 +34,10 @@ export default function LandingHeader({ balanca = false }: { balanca?: boolean }
             Quem somos
           </a>
           <Link
-            to="/auth"
-            className="flex min-h-11 items-center border-2 border-gold-400 bg-arena-950 px-5 font-semibold text-gold-200 transition-colors duration-200 hover:bg-gold-400 hover:text-wood-950 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/40"
+            to={acesso.rota}
+            className="flex min-h-11 items-center whitespace-nowrap border-2 border-gold-400 bg-arena-950 px-5 font-semibold text-gold-200 transition-colors duration-200 hover:bg-gold-400 hover:text-wood-950 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold-400/40"
           >
-            Entrar
+            {acesso.rotulo}
           </Link>
         </nav>
       </div>
